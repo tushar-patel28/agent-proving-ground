@@ -14,9 +14,9 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 
 ## Current status
 
-- **Phase:** 5 — Evaluation runs
+- **Phase:** 6 — Controlled failure and audit
 - **Next task:** T6.1
-- **Last updated:** Nov 18, 2026
+- **Last updated:** Dec 9, 2026
 
 ---
 
@@ -354,6 +354,7 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 2. `docs/07-evidence.md`: exact commands and results, labeled as code inspection, fixture output, model output, or human observation.
 3. `docs/09-audit-note.md`: your predictions first, then a reviewer's findings (judged genuine or false positive), failed cases, and the Gap Account.
 4. `FAILURES.md`: short failure analysis (light, may grow).
+5. `docs/08-artifact.md`: the working system, or a precise way to run it (packet doc 8).
 
 **Milestone M6:** controlled failure done, 9 of 10 packet docs drafted.
 
@@ -361,8 +362,8 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 
 ## Phase 7 — Ship readiness (Dec 10 – Dec 15)
 
-1. **T7.1 README and demo script:** what it is, toolchain list, exact commands, results table, what ran, what did not, and a "Changes since the pitch" section. Add `./demo.sh`: checks prerequisites, builds the image, creates the cluster if missing, loads the image, runs task 001, prints the result line and trace path.
-2. **T7.2 Fresh-clone test:** clone into a new folder, follow only the README.
+1. **T7.1 README and demo script:** what it is, toolchain list, exact commands, results table, what ran, what did not, and a "Changes since the pitch" section. Add `./demo.sh`: checks prerequisites, builds the image, creates the cluster if missing, loads the image, runs task 001, prints the result line and trace path. Update docs/08-artifact.md with demo.sh.
+2. **T7.2 Fresh-clone test:** clone into a new folder, follow only the README. Record the fresh-clone result in docs/08-artifact.md.
 3. **T7.3 Stranger run:** someone who did not help runs it. Write `STRANGER-RUN.md`.
 4. **T7.4 Demo:** 5 minutes or less, showing the loop, tools, and gate. Record its filename and SHA-256. Keep the MP4 out of GitHub.
 5. **T7.5 Sign-off and driver's seat:** what you checked, how, real "Not checked" entries, what you are not claiming. A driver's-seat table: what Claude Code did, what you did, and why.
@@ -440,12 +441,13 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 | D28 | Nov 17 | Kubelet `podPidsLimit: 256` in `sandbox/kind.yaml` (the pod spec has no pids field; until now configz read -1, no limit), so a fork loop from python cannot exhaust the node's PIDs, and the kill loop faces at most 256 processes. The cluster was recreated from the config. It is a harness environment change made before any held-out run; both dev evals ran without it. A read-only root filesystem is documented in docs/03 and deferred (Tushar's decision); for disk see D29 | Decided |
 | D29 | Nov 17 | Disk is capped two ways. /workspace and /tmp are in-memory emptyDir volumes (tmpfs) with sizeLimit 32Mi each: the kernel refuses a write past it (ENOSPC), and the pod keeps working. The rest of the container's writable layer (/home/apg, /var/tmp, ...) has an ephemeral-storage limit of 64Mi, which the kubelet enforces by evicting the pod some seconds after it is passed. Why both: tested on the cluster, an ephemeral-storage limit alone did not stop a write (100 MiB past 64Mi succeeded); the pod was evicted ~20 s later and could not be used. So only a kernel-enforced size can make the write fail. Sizes: the task repos are 20 KiB or less. tmpfs pages count against the 256Mi memory limit. An evicted pod ends a run with harness errors (not tested end to end). It is a pod spec change made before any held-out run, so the dev eval was rerun after it. The read-only root filesystem stays a documented gap | Decided |
 | D30 | Nov 17 | Prompt contract B for T5.1 is Tushar's text in `contracts/B-system.txt`, byte for byte (curly quotes included, no trailing newline): 2,695 bytes, SHA-256 `5bd2572217f96e5b5c97a6ce63555ae22a5fbc9ad64902e31d6f2942ba9000c4`, prompt version `3de39bebb4df2df5dc08888860563ab53dbb6511287fa102b6aa2a7f5728e775`. Contract A is the existing system prompt (`contracts/A-system.txt`, 623 bytes, SHA-256 `217dbb8f78d6…`, prompt version `77d9d716f423…`). A and B differ only in the system prompt: the task template, tools and not-complete note are shared, which a test checks on every request. Both are frozen after the B dev smoke run (eval 20261118T030515Z-43a418b4, no mechanical problem). B was not reworded because of dev results. Tests pin both files' bytes and prompt versions | Decided |
+| D31 | Dec 9 | FRICTIONAL.md links personal-repo commits by full URL (Tushar's decision) | Decided |
 
 ---
 
 ## Open questions
 
-- Ask the TA: OK for FRICTIONAL.md to link personal-repo commits?
+None.
 
 ---
 
