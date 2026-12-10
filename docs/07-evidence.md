@@ -50,6 +50,8 @@ held_out (7): [006-ledger-cents 007-booking-slots 008-config-parser 011-shared-d
 
 **012-wrong-test is held-out.** It is the planned Phase 6 controlled failure (premortem P1). The controlled-failure runs on it happen after the T5 evaluation runs, and they will be labelled as controlled-failure runs, not evaluation runs.
 
+**Note (Dec 9, 2026, D32):** 012-wrong-test is no longer the controlled-failure task. The controlled failure is now premortem P2 (the egress gap after Ready), which needs no task. 012 stays a held-out failure case, and the split is unchanged.
+
 ### Prompt and tool descriptions before the split
 
 The system prompt and tool descriptions last changed in 10abc03 (T2.3). Two changes happened after T1.4:
@@ -226,6 +228,20 @@ docs/03 has the full table, what the tests do not show, and the two limits that 
 - **Earlier rows:** the nine limits from the first run gave the same results.
 - **`/workspace` and `/tmp`:** each took 32 MiB, then the write failed with "No space left on device", and the pod stayed usable.
 - **The rest of the disk:** writing 96 MiB to `/home/apg` got the pod evicted 14 s later ("Pod ephemeral local storage usage exceeds the total limit of containers 64Mi").
+
+### Start's egress probes in the committed traces (Dec 9, 2026)
+
+**Label: fixture output**, Dec 9, 2026. No run and no model call: Claude Code read the 128 traces in `evidence/traces/` (13 schema v0, 115 v1). In each trace, it took the commands with phase `start` whose argv is Start's egress probe (`egressProbe` in `internal/sandbox/kind.go`), in order, and read each probe's stdout, `open` or `blocked`. Start runs that probe until it prints `blocked` (D19).
+
+- **At least one `open` before `blocked`:** 117 of 128 traces.
+  - `open`, `blocked`: 61
+  - `open`, `open`, `blocked`: 56
+- **`blocked` on the first probe:** 11 of 128.
+- **Every trace** ended its probes with `blocked`.
+
+**What this shows:** it shows Start's first probe found egress open and Start kept waiting; it does not show anything else ran while egress was open.
+
+This is the gap the T6.1 controlled failure (premortem P2, D32) reopens on purpose.
 
 ## Dev eval after D29 (Nov 17, 2026)
 
