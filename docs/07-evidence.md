@@ -1,7 +1,7 @@
 # 07 — Evidence
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Nov 13, 2026; updated Nov 17, 2026 (D26, T4.1, D29) and Nov 18, 2026 (T5.2)
+Date: Nov 13, 2026; updated Nov 17, 2026 (D26, T4.1, D29), Nov 18, 2026 (T5.2) and Dec 9, 2026 (T6.1)
 Status: started in T3.2 with the frozen split; the first dev eval was added in T3.3. T5.2 and T6.2 add the held-out evaluation, its limits, and the controlled failure.
 
 ## The dev / held-out split (T3.2)
@@ -592,3 +592,52 @@ In the four 008 B traces with denied calls, the model made a throwaway write to 
 So the placeholder behaviour is not specific to B. Claude Code scanned the `write_file` calls in all ten 008 traces (Nov 18, 2026). Under B it found such a write in 5 of 5 runs: four denied in /tmp, and one allowed in /workspace. Under A it found one in 1 of 5 runs, allowed in /workspace. A round 1's `fix.py` is not counted: it is a repair script that the run executed. These are counts from five runs per contract, not rates. The scan did not look for writes made through `python -c`.
 
 The "keep the turn alive" explanation stays a hypothesis. It was not tested, and no run varied anything to test it. Whether the escaping mistake that followed in the B runs is specific to B is also unknown, since the A traces on 008 were not reviewed for it.
+
+## Controlled failure (T6.1, premortem P2)
+
+The failure: a new pod can reach the internet for a moment after it is Ready, although the deny-egress NetworkPolicy exists. The controlled failure is P2, not P1 (D32, Tushar's decision, Dec 9, 2026).
+
+### 1. Predicted
+
+- **The failure was predicted** on Nov 3, 2026, as premortem P2 ("The NetworkPolicy is not enforced, so the pod can reach the internet", `docs/06-premortem.md`). *Label: code inspection* of the committed doc.
+- **It first happened on its own** on Nov 11, 2026, in T1.2. kindnet enforced the policy, but only about 1–2 s after the pod was Ready. Since then `Start` probes until egress is blocked (D19; PLAN.md, the T1.2 tick). *Label: fixture output* (T1.2), as recorded in PLAN.md.
+- **The prediction for this run** was written by Tushar in `docs/t6-prediction.md`, then committed and pushed as `da7b94f` (2026-12-10T04:38:29Z) before the trigger first ran (2026-12-10T04:38:41Z, the evidence file's header). The next commit, `140b8d5`, only filled in that hash; the run was at `140b8d5`. *Label: code inspection* of the git history.
+- **One earlier invocation:** before the trigger commit, `go test -short ./...` (Dec 9, 2026) entered `TestControlledFailureP2`, which skipped at `requireKind` under `-short`, before starting any pod. Its trigger had not run before 04:38:41Z. *Label: fixture output*, not saved.
+
+### 2. Triggered
+
+- **The one command** (needs the kind cluster; no model calls):
+  ```
+  APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1
+  ```
+  `APG_EVIDENCE=1` makes the test write its log to `evidence/controlled-failure/`. Without it, the test only logs.
+- **The trigger** is the test-only switch `skipEgressWait` in `internal/sandbox/kind.go`. With it set, the NetworkPolicy is still applied, but `Start` returns as soon as the pod is Ready and does not call `waitEgressBlocked`, so the D19 wait is removed on purpose. The test then probes every 0.5 s for 10 s, measured from the moment `Start` returned. *Label: code inspection.*
+- **apg cannot set it.** The field is unexported, so no other package, `cmd/apg` included, can name it (the Go compiler refuses). `TestEgressSwitchesTestOnly` (`internal/sandbox/controlled_failure_test.go`) checks that `NewKind` never sets it, or `skipEgressPolicy`. It also checks that no non-test file in the package assigns either one, sets it in a struct literal, or takes its address. *Label: code inspection* (the field rule); *fixture output*, Dec 9, 2026 (the test passed in `go test -short ./...` and in the full suite; output not saved).
+
+### 3. Caught
+
+*Label: fixture output*, Dec 9, 2026 (`evidence/controlled-failure/20261210T043841Z-p2.txt`, at `140b8d5`, 0 uncommitted changes, result PASS).
+
+- **Policy applied before the pod:** `Start`'s apply printed `networkpolicy.networking.k8s.io/deny-all-egress unchanged`, then `pod/apg-729c326d created`.
+- **Egress open:** on trigger pod `apg-729c326d`, the first probe, started at +0.00s, reported `open`. The next probe, started at +0.60s, reported `blocked`, and so did the three after it (+3.21s, +5.83s, +8.43s). P2 reproduced on the first of up to 3 trigger pods.
+- **The policy existed:** after the probes, `kubectl get networkpolicy -n apg-sandbox` listed `deny-all-egress`, age 22d.
+- **What the check is independent of:** the probe is a real TCP connection from inside the pod to 1.1.1.1:443 (`egressProbe` in `internal/sandbox/kind.go`), so it observes real traffic, not the policy object. The policy object existed, and egress was still open. A check that only read the policy object would have found it present.
+- **Timing:** the times are when each probe started, measured on the host from `Start`'s return. They do not show the exact moment egress closed, only that the probe started at +0.60s was blocked.
+
+### 4. Recovered, with review
+
+- **The recovery is the existing D19 wait**, the default path: a pod started normally waits until a probe reports `blocked`. Nothing new was written to recover. *Label: code inspection* (`Start` and `waitEgressBlocked`, `internal/sandbox/kind.go`).
+- **The recovery pod** `apg-f6e1d8f0` was started the normal way. All 4 of 4 probes after `Start` returned were `blocked` (+0.00s, +2.61s, +5.23s, +7.88s). *Label: fixture output*, same evidence file.
+- **This run did not show the wait closing a gap.** The recovery pod's own `Start` probes were `[blocked]` at once: egress was already blocked when `Start` first probed. The committed evidence that the wait closes a gap is the count above ("Start's egress probes in the committed traces (Dec 9, 2026)", under Isolation tests). There, 117 of 128 traces had at least one `open` before `blocked`.
+- **TestKindEgressBlocked, Dec 9:** in the full suite on Dec 9, 2026, `TestKindEgressBlocked` logged `Start's egress probes: [open open blocked]`. That run was reported in the Claude Code session, but its output was not saved to a file. *Label: fixture output*, not saved.
+- **Tushar's review** (*Label: human observation*, Dec 9, 2026; verbatim):
+
+  I checked that normal Start waits for the pod to be Ready, then calls `waitEgressBlocked`. An `open` result keeps it waiting, and `Start` returns successfully once the probe reports `blocked`. In the recovery run, `Start`’s first probe already reported `blocked`, and all four probes after it returned were blocked too. The earlier `TestKindEgressBlocked` sequence of `[open, open, blocked]` shows the retry behavior in action. I’d keep this recovery run as recorded because it shows what happened on the first attempt.
+
+  The `[open, open, blocked]` sequence he cites is the unsaved Dec 9 run above.
+
+### Limits
+
+- **One run.** P2 reproduced on the first trigger pod. No reproduction rate is claimed.
+- **No model ran.** The trigger is a test with probes, not an agent run. No agent command ran in the open gap; the test only shows that the gap exists when the wait is skipped.
+- **Scoring:** Tushar's scoring of his prediction is in `docs/t6-prediction.md`.

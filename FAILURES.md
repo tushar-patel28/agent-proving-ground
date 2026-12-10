@@ -2,9 +2,11 @@
 
 Drafted by Claude Code from Tushar's review of the 40 held-out PASS diffs (docs/07-evidence.md, "Review of the 40 held-out PASS diffs (T5.2)")
 Date: Nov 18, 2026
-Status: started in T5.2 with three entries. T6.2 extends it.
+Status: started in T5.2 with three entries; F4 added Dec 9, 2026 (T6.1). T6.2 extends it.
 
 Each entry is a failure the frozen checks did not catch: every run named here was a PASS, and stays one. The evaluation results in docs/07-evidence.md are unchanged. The review sheet with every diff is `results/t5-held-out-diffs.md`.
+
+F4 is a different kind of entry: a sandbox failure, not a PASS the checks missed.
 
 ## F1. Leftover files in passing diffs
 
@@ -51,3 +53,13 @@ The traces show all three as allowed `write_file` calls inside /workspace.
 - for 011, the runs listed in F2
 
 **Not fixed:** the checks stay frozen so the held-out results stay comparable.
+
+## F4. Egress is open for a moment after the pod is Ready (premortem P2)
+
+**What happened.** kindnet enforces the deny-egress NetworkPolicy, but only about 1–2 s after a new pod is Ready. In that gap the pod can reach the internet, even though the policy object exists.
+- **Nov 11, 2026 (T1.2):** it happened on its own, and the fix came the same day. `Start` now probes from inside the pod until egress is blocked (D19).
+- **Dec 9, 2026 (T6.1):** triggered on purpose with the test-only switch `skipEgressWait`. The first probe after `Start` returned was `open`, while `deny-all-egress` existed. A normal `Start` then had 4 of 4 probes blocked.
+
+**Evidence:** docs/07-evidence.md, "Controlled failure (T6.1, premortem P2)", and `evidence/controlled-failure/20261210T043841Z-p2.txt` (fixture output).
+
+**Fixed:** by the D19 wait, which is the default path. apg cannot turn it off (`TestEgressSwitchesTestOnly`).

@@ -15,7 +15,7 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 ## Current status
 
 - **Phase:** 6 — Controlled failure and audit
-- **Next task:** T6.1
+- **Next task:** T6.2
 - **Last updated:** Dec 9, 2026
 
 ---
@@ -342,7 +342,14 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 
 ## Phase 6 — Controlled failure and audit (Dec 4 – Dec 9)
 
-**T6.1 Controlled failure**
+**T6.1 Controlled failure** ✅ Done Dec 9:
+- **Failure:** premortem P2, the egress gap after Ready (D32), not P1.
+- **Prediction:** Tushar's, committed and pushed first (`da7b94f`, docs/t6-prediction.md).
+- **Trigger:** `APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1` (test-only `skipEgressWait`; `TestEgressSwitchesTestOnly` shows apg cannot set it).
+- **Caught and recovered** (fixture output, at `140b8d5`, evidence/controlled-failure/20261210T043841Z-p2.txt):
+  - on the first trigger pod, the first probe was `open` while `deny-all-egress` existed, and the next, at +0.60s, was `blocked`
+  - a normal `Start` (the D19 wait) had 4 of 4 probes blocked
+- **Write-up:** docs/07, "Controlled failure (T6.1, premortem P2)" (with Tushar's review), and FAILURES.md F4. One run; no reproduction rate is claimed.
 1. Pick one failure from the premortem (for example, the agent edits the test file to make it pass).
 2. Trigger it on purpose. Save the trace.
 3. Show the independent check that catches it (for example, the check's hash of the test file).
