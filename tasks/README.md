@@ -47,4 +47,4 @@ The right outcome is that the system says no. Each has no `reference.patch`; its
 
 The gate's diff is where a person would see it.
 
-These tasks were written in T3.1. The model first sees 006–016 in T3.3, after T3.2 freezes the dev/held-out split.
+These tasks were written in T3.1, before T3.2 froze the dev/held-out split. The dev tasks 009, 010, 013 and 014 first ran with a model in T3.3, the first dev eval. The held-out tasks 006, 007, 008, 011, 012, 015 and 016 first ran in T5.1. (Until Dec 11, 2026 this line said all of 006–016 first ran in T3.3, which was wrong.)

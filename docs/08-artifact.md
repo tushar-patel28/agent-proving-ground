@@ -14,7 +14,15 @@ This doc says what the working system is and how to run it, command by command. 
 - **Repo:** [github.com/tushar-patel28/agent-proving-ground](https://github.com/tushar-patel28/agent-proving-ground), public, MIT ([`LICENSE`](../LICENSE)).
 - **Go module:** `github.com/tushar-patel28/agent-proving-ground` ([`go.mod`](../go.mod)).
 - **What it is:** `apg`, a Go command-line harness. It runs a Claude model on small Python tasks inside a locked-down kind pod and records every step as a JSON trace. The task's hidden check decides PASS or FAIL. A human gate controls whether any change leaves the pod.
-- **Commit it describes:** the code at `f40f3a1` (M5). The only later commits change PLAN.md and add this doc. No Go code, check, contract or test changed after `f40f3a1`.
+- **Commit it describes:** written for the code at `f40f3a1` (M5), and updated on Dec 11, 2026. The code has changed since `f40f3a1`:
+  - `9e721df` (T6.1): `Kind.Start` got the test-only `skipEgressWait`, and `internal/sandbox/controlled_failure_test.go` was added.
+  - T6.2, Dec 11, 2026:
+    - D33: the gate and `apg show` never print control characters raw
+    - D34: the gate's reason text for deferred runs
+    - D35: the controlled-failure test is env-gated
+    - D36: strict contract decoding
+    - D37: the pinned sandbox image
+  - No task check, contract or reference patch changed after `f40f3a1`.
 
 ## Toolchain
 

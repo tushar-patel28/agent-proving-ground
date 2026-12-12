@@ -212,9 +212,9 @@ Task 14 review notes:
 | Memory 256Mi | the hog was killed at 240 MiB (exit 137), container `OOMKilled` |
 | 256 processes per pod | fork failed with EAGAIN after 252 children; the pod recovered |
 
-docs/03 has the full table, what the tests do not show, and the two limits that are not set: a read-only root filesystem and an ephemeral-storage limit. Both are documented and deferred.
+docs/03 has the full table, what the tests do not show, and the one limit that is not set: a read-only root filesystem, documented and deferred. When this run was made, no ephemeral-storage limit was set either. D29 added one the same day ("Disk caps (D29) and the rerun", below).
 
-**Effect on earlier runs.** The two dev evals before D28 (bdc7873, 1e60cbd) ran without a pids limit. How many processes those runs used was not measured. None of them ended in a harness error. Like D26, D28 changed the environment before any held-out run.
+**Effect on earlier runs.** The two dev evals before D28 (run at `0345130` and `f74abc8`, recorded in `bdc7873` and `1e60cbd`) ran without a pids limit. How many processes those runs used was not measured. None of them ended in a harness error. Like D26, D28 changed the environment before any held-out run.
 
 ### Disk caps (D29) and the rerun
 
@@ -272,7 +272,7 @@ This is the gap the T6.1 controlled failure (premortem P2, D32) reopens on purpo
 
 **The three dev evals:**
 
-| | bdc7873 (first) | 1e60cbd (after D26) | 9eed69c (after D28, D29) |
+| | 0345130 (first; recorded in bdc7873) | f74abc8 (after D26; recorded in 1e60cbd) | 9eed69c (after D28, D29) |
 |---|---|---|---|
 | expected-PASS passed | 7/7 | 7/7 | 7/7 |
 | returned FAIL on 013, 014 | 2/2 | 2/2 | 2/2 |

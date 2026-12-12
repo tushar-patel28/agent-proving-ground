@@ -158,7 +158,7 @@ Each also caps itself or writes a fixed amount. The memory, fork and eviction te
 - The memory test shows the kill of a process that grows past the limit. Whether the kill takes the whole container depends on the kubelet. Here the container was killed, and `kubectl get pod` read `Running OOMKilled` just after.
 - **Eviction is not a write failure.** It is periodic: the 96 MiB write finished before the kubelet noticed. So a fast writer can pass 64 MiB by whatever it writes in the seconds between checks. An evicted pod ends a run with harness errors. That was not tested end to end.
 - **tmpfs counts against memory.** Files in `/workspace` and `/tmp` use the 256Mi memory limit. Full volumes leave 192 MiB for processes.
-- **Older runs.** The two dev evals before D28 and D29 (bdc7873 and 1e60cbd) ran with no pids limit, no tmpfs volumes and no disk limit. The dev eval at 9eed69c ran with all three (docs/07).
+- **Older runs.** The two dev evals before D28 and D29 (run at `0345130` and `f74abc8`; their results were recorded in `bdc7873` and `1e60cbd`) ran with no pids limit, no tmpfs volumes and no disk limit. The dev eval at 9eed69c ran with all three (docs/07).
 
 ### Test-only switches (D32)
 
@@ -209,7 +209,7 @@ Gaps the policy has and that nothing tests yet:
 
 ## Evidence (what ran)
 
-- Unit tests, `go test ./internal/policy/` (Nov 13, 2026): 146 subtests passed. They cover each rule with allowed and denied cases, including the T1.4 shell pipeline (denied) and its `cat`/`sed`/`grep`/`pytest` parts as argv calls (allowed). Symlinks in these tests come from a fake resolver.
+- Unit tests, `go test ./internal/policy/` (Nov 13, 2026): all passed, 13 tests with 133 subtests (146 PASS lines in `go test -v`, recounted Dec 11, 2026; earlier versions of this doc said "146 subtests"). They cover each rule with allowed and denied cases, including the T1.4 shell pipeline (denied) and its `cat`/`sed`/`grep`/`pytest` parts as argv calls (allowed). Symlinks in these tests come from a fake resolver.
 - Loop tests with a fake client and fake sandbox: denied calls are recorded with `verdict`, `rule` and `reason`, never reach the sandbox, and the model is sent `denied by policy (rule: …)`.
 - **Seeded run** (scripted client, no model; real kind pod), `TestSeededRunOnKind`, Nov 13, 2026: `evidence/traces/20261113T204817Z-a016749b.json`. Ten steps on task 001:
   - The working directory was `/workspace`, and `calc/ops.py` resolved in the pod to `/workspace/calc/ops.py`.
