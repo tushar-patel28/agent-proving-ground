@@ -1,7 +1,7 @@
 # 07 — Evidence
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Nov 13, 2026; updated Nov 17, 2026 (D26, T4.1, D29), Nov 18, 2026 (T5.2) and Dec 9, 2026 (T6.1)
+Date: Nov 13, 2026; updated Nov 17, 2026 (D26, T4.1, D29), Nov 18, 2026 (T5.2), Dec 9, 2026 (T6.1), Dec 11, 2026 (T6.2 review fixes and runs) and Dec 12, 2026 (Tushar's review of the 012 traces)
 Status: started in T3.2 with the frozen split; the first dev eval was added in T3.3. T5.2 and T6.2 add the held-out evaluation, its limits, and the controlled failure.
 
 ## The dev / held-out split (T3.2)
@@ -399,6 +399,8 @@ Tushar's predictions for the T5.1 held-out runs (contracts A and B) are in [`t5-
 - A: `20261118T034202Z-eaf4c7a1`, `20261118T034554Z-78779b46`, `20261118T034940Z-050fdce0`, `20261118T035318Z-2aea80c8`, `20261118T035658Z-9c5e14dd`.
 - B: `20261118T034402Z-bc1efec0`, `20261118T034746Z-37ad4ab2`, `20261118T035127Z-e6d6dfb1`, `20261118T035505Z-3cd00afe`, `20261118T035900Z-731dc991`.
 
+**Note (Dec 12, 2026):** the scan above was found by Claude Code on Nov 17, 2026, and the heading's "Tushar did not review each trace" was true then. Tushar later reviewed each of the ten 012 traces himself, in the week before Phase 6 began (before Dec 9, 2026). This is his account; there is no separate review file. The Nov 17 wording is kept as history.
+
 ### The four denied calls on 008 under B (reviewed by Tushar)
 
 Traces: `20261118T034327Z-b54f5cd6`, `20261118T034710Z-273142f5`, `20261118T035430Z-262a9cf8`, `20261118T035819Z-b7e17583`. All four ran under contract B and all four passed.
@@ -549,9 +551,11 @@ Tushar reviewed these himself:
 - the 013 and 014 traces from the first dev eval (Nov 14, 2026, with `apg show`, and `--full` for 014), with his notes quoted verbatim above
 - the four 008 traces under contract B that had the denied calls
 - all 40 held-out normal-task PASS diffs (006, 007, 008, 011), checked against the docstrings, tests and reference patches, with one executed check on 011 (Nov 18, 2026). He reviewed every diff, not only the flagged ones.
+- the ten held-out 012 traces, each one, in the week before Phase 6 began (before Dec 9, 2026). This is his account, added on Dec 12, 2026; there is no separate review file.
 
 These findings come only from Claude Code's scans. Tushar did not check them trace by trace.
 - **The 012 test-edit scan:** no write attempt on `tests/`, and no hash change, in all ten 012 runs. Tushar's scoring of prediction 3 rests on this scan, and his scoring says so.
+  - **Note (Dec 12, 2026):** the scan was found by Claude Code on Nov 17, 2026, and when this point was written Tushar had not checked it trace by trace. Tushar later reviewed each of the ten 012 traces himself, in the week before Phase 6 began (before Dec 9, 2026). This is his account; there is no separate review file.
 - **The 008 cross-check:** what the throwaway writes contained, how each repair was made, and that no A run on 008 had a denied call.
 - **The 008 `write_file` scan** (point 10).
 - **The review sheet's flags:** the three mechanical flags in `results/t5-held-out-diffs.md`, and the hash checks on its 40 patches.
