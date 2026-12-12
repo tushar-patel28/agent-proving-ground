@@ -14,9 +14,9 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 
 ## Current status
 
-- **Phase:** 6 — Controlled failure and audit
-- **Next task:** T6.2
-- **Last updated:** Dec 9, 2026
+- **Phase:** 7 — Ship readiness
+- **Next task:** T7.1
+- **Last updated:** Dec 12, 2026
 
 ---
 
@@ -356,14 +356,22 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 4. Recover: fix, review the fix, rerun, save the new trace.
 - **Done when:** one command reproduces the failure, and the evidence doc shows all four steps.
 
-**T6.2 Remaining packet docs**
+**T6.2 Remaining packet docs** ✅ Done Dec 12:
+- **Docs:** docs/03 updated for D32; docs/04 (the plan of one run, every stop and refusal path), docs/05 (the run gate and the build gates), docs/08 (c4cf421) and docs/09 drafted; FAILURES.md F5–F9 added. Drafted by Claude Code, reviewed by Tushar.
+- **Review:** Tushar's predictions were committed and pushed first (fec8f39). A fresh, read-only Claude Code session then reviewed the repo at fec8f39 and reported 13 findings (#1–#13, verbatim in docs/09). Tushar judged all of them genuine (4ca9734, pushed before any fix).
+- **Fixes:** D33 (#1, the gate and apg show never print control characters raw), D34 (#2, pending patches are copies leaving the pod, not applied; the Nov 18 host run recorded; review rule), D35 (#3, #4, the controlled-failure test env-gated, an independent catch, a recovery that exercises the wait), D36 (#12, strict contract decoding), D37 (#13, sandbox image pinned and rebuilt), D38 (#5–#11, docs). All made after the held-out runs (6d7bafe).
+- **Runs after the fixes** (docs/07, "Runs after the review fixes"):
+  - full suite on the D37 image: all 10 packages ok (evidence/build/20261211-full-suite.txt)
+  - dev eval 20261212T041434Z-28a969b2 at 3f26592: 7/7 passed, 2/2 said no, 0 UNEXPECTED, est. $0.01682
+  - the changed TestControlledFailureP2, once: caught by tcpProbe and dnsProbe, recovery Start probes [open blocked] (evidence/controlled-failure/20261212T041843Z-p2.txt)
+- **Still open:** the Gap Account in docs/09.
 1. `docs/03-action-surface-map.md`, `docs/04-plan.md` (the packet's plan, not this file), `docs/05-gates.md`.
 2. `docs/07-evidence.md`: exact commands and results, labeled as code inspection, fixture output, model output, or human observation.
 3. `docs/09-audit-note.md`: your predictions first, then a reviewer's findings (judged genuine or false positive), failed cases, and the Gap Account.
 4. `FAILURES.md`: short failure analysis (light, may grow).
 5. `docs/08-artifact.md`: the working system, or a precise way to run it (packet doc 8).
 
-**Milestone M6:** controlled failure done, 9 of 10 packet docs drafted.
+**Milestone M6:** controlled failure done, 9 of 10 packet docs drafted. (Reached Dec 12 with T6.2.)
 
 ---
 

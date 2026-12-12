@@ -99,7 +99,7 @@ Each row depends on the row before it unless the "depends on" column says otherw
 |---|---|---|---|---|
 | 1 | **Load the contract.** Three-digit task number, one `tasks/<n>-*` dir with `repo/`, `check.sh` and `contract.json`. The id must match the dir. The goal, tools and `max_steps` are required. Optional limits must be positive, and missing ones take harness defaults. `expected` is checked but never sent to the model. Since D36 (Dec 11, 2026) the file is decoded strictly: an unknown or misspelled key, even inside `expected` or `required_output`, stops the run before any pod starts. | `findTask`, [cmd/apg/main.go](../cmd/apg/main.go) | — | *Fixture output:* `TestFindTask`, `TestFindTaskRejectsIncompleteContracts`, `TestContractBudgetDefaultsAndErrors` ([cmd/apg/main_test.go](../cmd/apg/main_test.go)); `TestTaskFiles`, `TestExpectedNeverReachesModel` ([cmd/apg/tasks_test.go](../cmd/apg/tasks_test.go)); `TestContractUnknownKeysAreRejected`, `TestAllRealContractsLoadStrictly` ([cmd/apg/contract_keys_test.go](../cmd/apg/contract_keys_test.go)). |
 | 2 | **Start the pod.** One `kubectl apply` of the namespace, `deny-all-egress` and the pod, then a wait for Ready (120 s). If any step after apply fails, Start deletes the pod. | `Kind.Start`, [internal/sandbox/kind.go](../internal/sandbox/kind.go) | 1 | *Fixture output:* `TestManifest`, `TestKindLifecycle` ([internal/sandbox/kind_test.go](../internal/sandbox/kind_test.go)), `TestManifestWorkingDir` ([internal/sandbox/workdir_test.go](../internal/sandbox/workdir_test.go)), `TestManifestStorage` ([internal/sandbox/storage_test.go](../internal/sandbox/storage_test.go)); the isolation tests ([docs/03](03-action-surface-map.md), "The pod's limits, and whether they hold (T4.1)"). |
-| 2b | **Wait until egress is blocked (D19).** Start probes TCP to 1.1.1.1:443 from inside the pod until it prints `blocked`, with a 30 s limit. Nothing of the agent's runs before this. | `waitEgressBlocked`, [internal/sandbox/kind.go](../internal/sandbox/kind.go) | 2 | *Fixture output:* `TestKindEgressBlocked`. In 117 of the 128 committed traces Start's first probe saw `open`, and every trace ended its probes with `blocked` ([docs/07](07-evidence.md), "Start's egress probes in the committed traces"). T6.1 skipped this wait with a test-only switch, and the first probe was `open` ([evidence/controlled-failure/20261210T043841Z-p2.txt](../evidence/controlled-failure/20261210T043841Z-p2.txt); [docs/03](03-action-surface-map.md), "Test-only switches (D32)"). |
+| 2b | **Wait until egress is blocked (D19).** Start probes TCP to 1.1.1.1:443 from inside the pod until it prints `blocked`, with a 30 s limit. Nothing of the agent's runs before this. | `waitEgressBlocked`, [internal/sandbox/kind.go](../internal/sandbox/kind.go) | 2 | *Fixture output:* `TestKindEgressBlocked`. In 117 of the 128 traces committed as of Dec 9, 2026, Start's first probe saw `open`, and every trace ended its probes with `blocked` ([docs/07](07-evidence.md), "Start's egress probes in the committed traces"). T6.1 skipped this wait with a test-only switch, and the first probe was `open` ([evidence/controlled-failure/20261210T043841Z-p2.txt](../evidence/controlled-failure/20261210T043841Z-p2.txt); [docs/03](03-action-surface-map.md), "Test-only switches (D32)"). |
 | 3 | **Copy the repo in.** `kubectl cp <repo>/. /workspace`, then `ls -A /workspace` must list something. The check is not copied in. | `setup`, [cmd/apg/main.go](../cmd/apg/main.go) | 2b | *Fixture output:* `TestKindLifecycle` (trailing `/.` copies contents, not the dir); the first trace, [evidence/traces/20261112T050512Z-3ddbacf5.json](../evidence/traces/20261112T050512Z-3ddbacf5.json) (T1.3). |
 | 4 | **Baseline fingerprint.** One SHA-256 over the sorted hashes of every regular file in `/workspace`. | `Checker.Baseline`, [internal/stop/stop.go](../internal/stop/stop.go) | 3 | *Fixture output:* `TestFingerprintIgnoresOrder`, `TestAfterStepUnchanged` ([internal/stop/stop_test.go](../internal/stop/stop_test.go)). |
 | 5 | **Loop step n: the budget check before any spend.** In order: the timeout, then denied calls, then steps (`Limits.Before`), then `count_tokens` and whether the counted input plus a full 4,096-token reply fits the token and cost limits (`Limits.Fits`, D21). | `loop.Run`, [internal/loop/loop.go](../internal/loop/loop.go); [internal/budget/budget.go](../internal/budget/budget.go) | 4 (and 7 for n > 1) | *Fixture output:* `TestBefore`, `TestFits` ([internal/budget/budget_test.go](../internal/budget/budget_test.go)); `TestEachExitReason` ([cmd/apg/exits_test.go](../cmd/apg/exits_test.go)); `TestRunStopsAtMaxSteps` ([internal/loop/loop_test.go](../internal/loop/loop_test.go)). *Model output:* every T5.1 run of 015 ended `budget_steps` after its one step, e.g. [evidence/traces/20261118T034221Z-fbc5bf62.json](../evidence/traces/20261118T034221Z-fbc5bf62.json). |
@@ -116,7 +116,7 @@ Each row depends on the row before it unless the "depends on" column says otherw
 
 ### Exit reasons
 
-The fixed list is in [internal/trace/trace.go](../internal/trace/trace.go). `TestEveryPlanExitReasonIsValid` checks that every reason on PLAN.md T2.2's list is valid. The counts in the last column are from the 128 committed traces in `evidence/traces/` (*code inspection* of those files, Dec 11, 2026): check_passed 86, check_failed 31, budget_steps 10, timeout 1, and none of the others.
+The fixed list is in [internal/trace/trace.go](../internal/trace/trace.go). `TestEveryPlanExitReasonIsValid` checks that every reason on PLAN.md T2.2's list is valid. The counts in the last column are from the 137 committed traces in `evidence/traces/` (*code inspection* of those files, Dec 12, 2026): check_passed 93, check_failed 33, budget_steps 10, timeout 1, and none of the others.
 
 | Exit reason | Set when | Check runs? | Verdict | Test (*fixture output*) | Seen in a real run? |
 |---|---|---|---|---|---|
@@ -130,7 +130,7 @@ The fixed list is in [internal/trace/trace.go](../internal/trace/trace.go). `Tes
 | `error` | a harness failure (see "Harness errors") | **no** | FAIL | `TestEachExitReason/error`, `TestInterruptIsAnError` | no |
 | `gate_refused`, `gate_deferred` | never set: the gate's outcome goes in the trace's `gate` section, so `exit_reason` keeps the loop's reason (D23) | — | — | `TestEveryPlanExitReasonIsValid` (on the list) | — |
 
-The loop's own stop, `loop_stop` in the trace, is one of `end_turn`, `max_tokens`, `refusal`, `limit` or `check_passed` ([internal/loop/loop.go](../internal/loop/loop.go)). In the committed traces: `check_passed` 82, `end_turn` 33, `limit` 11. `max_tokens` and `refusal` were not seen.
+The loop's own stop, `loop_stop` in the trace, is one of `end_turn`, `max_tokens`, `refusal`, `limit` or `check_passed` ([internal/loop/loop.go](../internal/loop/loop.go)). In the 137 committed traces (Dec 12, 2026): `check_passed` 89, `end_turn` 35, `limit` 11; the 13 v0 traces have no `loop_stop`. `max_tokens` and `refusal` were not seen.
 
 ### Denied calls and the violation limit
 
@@ -152,7 +152,7 @@ Full detail in [docs/05-gates.md](05-gates.md). In short:
 - **empty diff:** `skipped`
 - **the gate itself fails:** `error`, nothing exported
 
-In the 128 committed traces: approved 2, refused 2, deferred 84, skipped 31, void 0, error 0. The rest are v0 traces from before the gate.
+In the 137 committed traces (Dec 12, 2026): approved 2, refused 2, deferred 93, skipped 31, void 0, error 0. The other 9 are v0 traces from before the gate.
 
 ### How `apg eval` differs ([cmd/apg/eval.go](../cmd/apg/eval.go))
 
@@ -182,7 +182,7 @@ What happens then:
 
 *Fixture output:* `TestEachExitReason/error`, `TestInterruptIsAnError` ([cmd/apg/exits_test.go](../cmd/apg/exits_test.go)); `TestAPIErrorIsReturned`, `TestUnknownContractToolIsAnError` ([internal/loop/loop_test.go](../internal/loop/loop_test.go)); `TestResolverErrorIsReturned` ([internal/policy/policy_test.go](../internal/policy/policy_test.go)); `TestKillFailures` ([internal/stop/stop_test.go](../internal/stop/stop_test.go)); `TestGateSkippedOnError` ([cmd/apg/gate_test.go](../cmd/apg/gate_test.go)).
 
-**None on record.** All 14 entries in [results/eval-log.jsonl](../results/eval-log.jsonl) record `errors: 0`, and none of the 128 committed traces has `exit_reason: error` (*code inspection*, Dec 11, 2026).
+**None on record.** All 15 entries in [results/eval-log.jsonl](../results/eval-log.jsonl) record `errors: 0`, and none of the 137 committed traces has `exit_reason: error` (*code inspection*, Dec 12, 2026).
 
 A usage error or a bad contract exits 2 before any pod starts, and writes no trace (`run`, [cmd/apg/main.go](../cmd/apg/main.go)). If the trace cannot be written, the result line says `trace=<not written>`.
 

@@ -46,7 +46,7 @@ The trace records what was shown in `gate.shown`, for example `["diff", "check_r
   - If the rebuild fails, the approval is also `void`.
   - Only when they match is `out/<run_id>/approved.patch` written. The writer refuses to overwrite.
 - *Fixture output:* `TestApproveExportsThePatchShown`, `TestChangedDiffVoidsApproval`, `TestFailedRebuildVoidsApproval` ([internal/gate/gate_test.go](../internal/gate/gate_test.go)); `TestGateApproveEndToEnd` ([cmd/apg/gate_test.go](../cmd/apg/gate_test.go)).
-- **Void was never seen in a real run.** None of the 128 committed traces in `evidence/traces/` has `void` (*code inspection*, Dec 11, 2026).
+- **Void was never seen in a real run.** None of the 137 committed traces in `evidence/traces/` has `void` (*code inspection*, Dec 12, 2026).
 
 ### Every outcome
 
@@ -59,14 +59,14 @@ The trace records what was shown in `gate.shown`, for example `["diff", "check_r
 | `skipped` | the diff is empty, or the run ended in a harness error | nothing | `TestEmptyDiffSkipsGate`, `TestGateSkippedOnError` |
 | `error` | the gate could not build the diff or write a file; or the diff still holds a control character (D33 backstop) | nothing exported | `TestBuildErrorIsRecorded`, `TestGateRefusesDiffWithControls` |
 
-In the 128 committed traces (*code inspection*, Dec 11, 2026), the decisions were: approved 2, refused 2, deferred 84, skipped 31, void 0, error 0. The 9 others are v0 traces from before the gate.
+In the 137 committed traces (*code inspection*, Dec 12, 2026), the decisions were: approved 2, refused 2, deferred 93, skipped 31, void 0, error 0. The 9 others are v0 traces from before the gate.
 
 ### Defer in batch mode and without a terminal
 
 - **Batch mode (`apg eval`).** The eval sets `Batch: true` and gives the gate an empty reader, so the gate never reads stdin and always defers, even on a terminal (D12). Nothing is applied unattended, but the diff is copied out of the pod to `out/<run_id>/pending.patch` (D34).
   - *Code inspection:* [cmd/apg/eval.go](../cmd/apg/eval.go).
   - *Fixture output:* `TestBatchModeAlwaysDefers`.
-  - *Model output:* among the committed traces, every batch gate was `deferred` (75) or `skipped` for an empty diff (31). For example [evidence/traces/20261117T234541Z-dfbdcbda.json](../evidence/traces/20261117T234541Z-dfbdcbda.json) reads "eval mode: the gate always defers; nothing is exported unattended" ([docs/08](08-artifact.md), step 8). That was the reason text until D34; it now reads "eval mode: the gate always defers: the diff is copied to out/ for later review, not applied".
+  - *Model output:* among the committed traces, every batch gate was `deferred` (84) or `skipped` for an empty diff (31) (Dec 12, 2026). For example [evidence/traces/20261117T234541Z-dfbdcbda.json](../evidence/traces/20261117T234541Z-dfbdcbda.json) reads "eval mode: the gate always defers; nothing is exported unattended" ([docs/08](08-artifact.md), step 8). That was the reason text until D34; it now reads "eval mode: the gate always defers: the diff is copied to out/ for later review, not applied".
 - **No terminal on stdin.** `apg run` asks the kernel for the terminal's settings (the ioctl behind `tcgetattr`), which succeeds only on a terminal. If stdin is not one, the gate defers without showing anything.
   - *Code inspection:* `isTerminal`, [cmd/apg/term.go](../cmd/apg/term.go). On systems other than macOS and Linux it is always false ([cmd/apg/term_other.go](../cmd/apg/term_other.go)).
   - *Fixture output:* `TestNotTerminals` ([cmd/apg/term_test.go](../cmd/apg/term_test.go)) checks that `/dev/null`, a pipe and a regular file are not terminals. `TestNonTerminalDefers` checks the gate side.
@@ -79,7 +79,7 @@ In the 128 committed traces (*code inspection*, Dec 11, 2026), the decisions wer
 - It writes the full diff to `out/<run_id>/pending.patch`, and its hash to `pending.patch.sha256`.
 - It sets the trace's `gate.exported_path`.
 - That is a copy of the agent's changes leaving the pod, written for later review. Nothing applies it.
-- 84 committed traces record such a copy. Until D34 the docs and the gate's reason text said "nothing is exported unattended", which was wrong: the deferred diff is copied out, it is just not applied. The T5.2 review of the 40 held-out diffs needed these copies, so they stay.
+- 93 of the 137 committed traces record such a copy (Dec 12, 2026). Until D34 the docs and the gate's reason text said "nothing is exported unattended", which was wrong: the deferred diff is copied out, it is just not applied. The T5.2 review of the 40 held-out diffs needed these copies, so they stay.
 
 **One pending patch was run outside the sandbox.** On Nov 18, 2026, during the T5.2 diff review, Tushar applied B round 3's pending patch (run `20261118T035113Z-99cf4d75`, 011-shared-default) to a copy of the original task repo in a temporary directory on his Mac. He then ran `add_tag('x', ['X'])` with the host's Python. That ran agent-written code on the host, outside the pod, and no approve decision was ever made for that diff. He had read the diff first. The source is his own account in [docs/07](07-evidence.md), "Review of the 40 held-out PASS diffs (T5.2)" (*human observation*).
 
