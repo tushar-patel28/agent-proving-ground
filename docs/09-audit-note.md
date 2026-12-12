@@ -8,7 +8,13 @@ Labels as in [docs/07](07-evidence.md): *code inspection*, *fixture output*, *mo
 
 ## Predictions (Tushar, before the review)
 
-*Not yet written. Tushar writes his predictions here and commits them before the review runs.*
+Written by Tushar, Dec 11, 2026, before the review ran.
+
+* I expect the reviewer to flag that the README is still a stub and that someone starting from a fresh clone would have to piece together the setup and run commands from other docs.
+* I expect the reviewer to flag that the stop path for a model refusal has only been checked by reading the code. There’s no test that shows the loop actually exits on a refusal.
+* I expect the reviewer to flag that the held-out results show 015 and 016 failed as expected, but I haven’t reviewed those traces to confirm why they failed.
+* I expect the reviewer to point out that the recovery pod’s first probe was already blocked. The recovery run showed blocked egress after `Start` returned, while the earlier isolation test showed `Start` waiting through an open window.
+* I think the reviewer might miss the limit of the approval evidence: showing that the approval was bound to the exact diff tells us what was approved, but it can’t tell us how carefully I read it.
 
 ## Reviewer's findings
 
