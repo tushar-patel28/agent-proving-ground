@@ -579,6 +579,14 @@ Three harness changes came before the held-out runs: D26 (head-and-tail truncati
 
 Comparisons across the three dev evals therefore mix harness versions with run-to-run variation, as noted above. The read-only root filesystem was not set for any run, including the held-out runs. It remains a documented gap (docs/03).
 
+**Image (added Dec 11, 2026, D37).** The held-out runs, and every run before Dec 11, 2026, ran on the sandbox image built on Nov 11 (`apg-sandbox:dev`, ID `sha256:563da4cf9a41…`). Its base was the Nov 5 build of `python:3.12-slim`, on Debian 13.7. D37 pinned and rebuilt the image on the Nov 24 build of the base (ID `sha256:5d65b2950779…`, Debian 13.8). It has the same Python 3.12.16 and the same `pip freeze` ([docs/08](08-artifact.md), step 2). Results from before and after D37 are therefore on two different images.
+
+**CRLF files in the gate (added Dec 11, 2026, a D33 side effect).** Since D33 the gate treats CR as a control character. A file with Windows (CRLF) line endings now shows as a WARNING line, with its content left out of the patch. This does not touch any result above:
+- No task repo has a CR.
+- No committed patch has one, and neither does the review sheet (`results/t5-held-out-diffs.md`).
+- No `write_file` call in the committed traces wrote one. Writes made through `python -c` were not checked.
+- (grep and a trace scan by Claude Code, Dec 11, 2026)
+
 ### 9. Cost figures
 
 Every cost here is an estimate. It is computed from the token counts in each trace and the list prices in `internal/budget` (code inspection: "Prices are list prices, USD per million tokens"). These are not billed amounts, and this document records no comparison with the Console's billed usage.

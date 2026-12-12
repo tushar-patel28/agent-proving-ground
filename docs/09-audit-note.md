@@ -218,4 +218,6 @@ From Tushar's predictions above, before his own scoring:
 - **The controlled failure** is triggered by a switch only a test can set. No `apg run` takes part. The recovery is the existing D19 guard, not a new fix. The changed test has not run (D35, [docs/07](07-evidence.md)).
 - **Display:** zero-width characters and look-alike letters are not filtered (D33).
 - **Eviction:** a pod evicted for disk use ending a run as a harness error was not tested end to end ([docs/03](03-action-surface-map.md)).
+- **Two images.** The held-out results (T5.1) ran on the pre-D37 image, on Debian 13.7. Since D37 the image is built on Debian 13.8, with the same Python and packages ([docs/07](07-evidence.md), "Honest limits (T5.2)", point 8).
+- **CRLF files:** since D33, a file with CRLF line endings shows in the gate as a WARNING only, with its content left out of the patch. No task repo, committed patch or committed `write_file` call has a CR ([docs/07](07-evidence.md), point 8).
 - **No review of these fixes:** no reviewer has looked at D33–D38. They were written and checked by the same Claude Code session that drafted this note.
