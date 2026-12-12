@@ -30,7 +30,7 @@ This doc says what the working system is and how to run it, command by command. 
 | kubectl | client v1.37.2 | `kubectl version --client` | `apg` drives every pod through it (`os/exec`) |
 | git | 2.52.0 | `git --version` | Clone; the eval log records the commit |
 | Anthropic Go SDK | `github.com/anthropics/anthropic-sdk-go/v2` v2.4.0 | from [`go.mod`](../go.mod) | Model calls; the only dependency |
-| Sandbox image `apg-sandbox:dev` | Python 3.12.16, pytest 9.2.0, uid 1000 | `docker run --rm apg-sandbox:dev sh -c 'python --version; python -m pytest --version; id'` | Runs the task and its check in the pod |
+| Sandbox image `apg-sandbox:dev` | Python 3.12.16, pytest 9.2.0, uid 1000. Rebuilt Dec 11, 2026 from a pinned base (D37): ID `sha256:5d65b2950779…` | `docker run --rm apg-sandbox:dev sh -c 'python --version; python -m pytest --version; id'` | Runs the task and its check in the pod |
 
 Not needed to run `apg`: Claude Code (2.1.341 on Dec 9, 2026), the build agent that wrote the code, and a host Python. The tasks run in the image's Python, not the host's.
 
@@ -59,7 +59,15 @@ go build -o bin/apg ./cmd/apg
 docker build -t apg-sandbox:dev sandbox/
 ```
 
-- **Expected:** an image `apg-sandbox:dev`, built from `python:3.12-slim` with pytest 9.2.0 and user `apg` (uid 1000) ([`sandbox/Dockerfile`](../sandbox/Dockerfile)).
+- **Expected:** an image `apg-sandbox:dev`, built from `python:3.12-slim` pinned by digest, with pytest 9.2.0 and its dependencies pinned, and user `apg` (uid 1000) ([`sandbox/Dockerfile`](../sandbox/Dockerfile)).
+- **Since D37 (Dec 11, 2026)** the Dockerfile pins:
+  - **The base image:** `python:3.12-slim@sha256:5b5fe805d367…` (Python 3.12.16, Debian 13.8, as published on Nov 24, 2026).
+  - **pytest and its dependencies:** `pytest==9.2.0`, `iniconfig==2.3.1`, `packaging==26.3`, `pluggy==1.7.0`, `Pygments==2.21.0`, the versions `pip freeze` showed in the old image.
+- **Why not the base the runs used.** Every run up to Dec 11 used the image built on Nov 11 (ID `sha256:563da4cf9a41…`), from the Nov 5 build of `python:3.12-slim` (Debian 13.7). That base was no longer on this Mac, and the tag's digest on Docker Hub had moved to the Nov 24 build, whose layers differ, so it could not be pinned. The old image is kept locally as `apg-sandbox:pre-d37`.
+- **Old and new compared** (*fixture output*, Dec 11, 2026):
+  - the same Python 3.12.16, the same `pip freeze --all` (including pip 25.0.1), uid 1000, `PYTHONDONTWRITEBYTECODE=1`, workdir `/workspace` and GNU sed 4.9
+  - Debian 13.7 then, 13.8 now
+  - The full suite passed on the new image (below). A dev eval on it has not been run yet.
 - **Evidence:** built in T1.1, Nov 11, 2026 ([`PLAN.md`](../PLAN.md), T1.1). **Fixture output, Dec 9, 2026:** `docker image inspect apg-sandbox:dev` shows created `2026-11-12T03:54:15Z` (Nov 11, 22:54 ET) and ID `sha256:563da4cf9a41…`. Inside the image it printed Python 3.12.16, pytest 9.2.0, and `uid=1000(apg)`. The image was not rebuilt on Dec 9.
 
 ### 3. Create the kind cluster
@@ -79,7 +87,7 @@ kind load docker-image apg-sandbox:dev
 ```
 
 - **Expected:** the image is in the node's image store. The pod spec sets `imagePullPolicy: Never`, so a pod never pulls from a registry (code inspection, `internal/sandbox/kind.go`).
-- **Evidence:** loaded in T1.1 ([`PLAN.md`](../PLAN.md), T1.1). **Fixture output, Dec 9, 2026:** `docker exec kind-control-plane ctr -n k8s.io images ls` lists `docker.io/library/apg-sandbox:dev` with the same digest as on the host, `sha256:563da4cf9a41…`. `crictl images` shows a different ID, `0ab850781246…`, because it prints the image config's digest rather than the index digest.
+- **Evidence:** loaded in T1.1 ([`PLAN.md`](../PLAN.md), T1.1). The D37 image was loaded on Dec 11, 2026. The node then listed `docker.io/library/apg-sandbox:dev` at `sha256:5d65b2950779…` (*fixture output*). **Fixture output, Dec 9, 2026:** `docker exec kind-control-plane ctr -n k8s.io images ls` lists `docker.io/library/apg-sandbox:dev` with the same digest as on the host, `sha256:563da4cf9a41…`. `crictl images` shows a different ID, `0ab850781246…`, because it prints the image config's digest rather than the index digest.
 - Repeat this step after every rebuild in step 2.
 
 ### 5. Set the API key (environment only)
@@ -165,6 +173,11 @@ go test ./...
 ```
 
 - **Expected:** `ok` for every package. `TestControlledFailureP2` skips unless `APG_CONTROLLED_FAILURE=1` is set (D35), because it opens egress on purpose and needs the internet; run it on its own with the command in docs/07. The suite includes the tests that start real kind pods (`internal/sandbox`, for example the isolation tests) and run each task's check in `apg-sandbox:dev` (`cmd/apg/tasks_test.go`). No test calls the model; the loop tests use fake clients.
+- **Fixture output, Dec 11, 2026, at `33020f7` plus the uncommitted D37 Dockerfile, on the D37 image, with Docker and the cluster up:**
+  - exit 0, and `ok` for all 10 packages (`cmd/apg` 33.2 s, `internal/sandbox` 84.3 s)
+  - `TestControlledFailureP2` was the only test skipped
+  - afterwards no pod was left in `apg-sandbox`
+  - Full output: [`evidence/build/20261211-full-suite.txt`](../evidence/build/20261211-full-suite.txt).
 - **Fixture output, Dec 9, 2026, at `ae5f017`, with Docker and the cluster up:** exit 0, `ok` for all 10 packages (`cmd/apg` 34.4 s, `internal/sandbox` 81.4 s, the rest under 1 s). Afterwards, `kubectl --context kind-kind -n apg-sandbox get pods` printed `No resources found`, so no pod was left behind.
 
 ## Where each required part lives

@@ -8,7 +8,7 @@ Every source the project will touch, with a label: **public**, **synthetic**, **
 | Source / file | Label | Where it lives | Retention | Deletion |
 |---|---|---|---|---|
 | Task repos, contracts, checks (`tasks/*/repo/`, `contract.json`, `check.sh`) | synthetic (written by Tushar) | This public repo; copied into the sandbox pod for each run | Life of the repo | `git rm`; earlier versions stay in public git history and any forks |
-| Python base image (`python:3.12-slim`, built as `apg-sandbox:dev`) | public | Docker Hub; local Docker image cache; the kind node's image store after `kind load` | Until pruned or the cluster is deleted | `docker image rm`; `kind delete cluster` |
+| Python base image (`python:3.12-slim`, pinned by digest since D37, built as `apg-sandbox:dev`) | public | Docker Hub; local Docker image cache; the kind node's image store after `kind load` | Until pruned or the cluster is deleted | `docker image rm`; `kind delete cluster` |
 | Go dependencies (`github.com/anthropics/anthropic-sdk-go` and its transitive deps) | public | Go module cache (`~/go/pkg/mod`); `go.mod`/`go.sum` in the repo pin versions | Until the cache is cleaned | `go clean -modcache`; remove from `go.mod` |
 | Traces (`traces/<run_id>.json`) | synthetic (synthetic tasks plus model output about them) | Local `traces/` folder. **Whether traces are committed to the public repo is not decided yet.** | Not decided yet | Delete the file; if committed, it stays in git history |
 | Eval log (`results/eval-log.jsonl`) | synthetic | Local `results/` folder. **Whether it is committed is not decided yet.** | Not decided yet | Delete the file; if committed, it stays in git history |
