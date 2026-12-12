@@ -664,3 +664,86 @@ These changes were made after the T6.2 review (docs/09, findings #3 and #4), not
 - **One run.** P2 reproduced on the first trigger pod. No reproduction rate is claimed.
 - **No model ran.** The trigger is a test with probes, not an agent run. No agent command ran in the open gap; the test only shows that the gap exists when the wait is skipped.
 - **Scoring:** Tushar's scoring of his prediction is in `docs/t6-prediction.md`.
+
+## Runs after the review fixes (Dec 11, 2026)
+
+Both runs below came after the T6.2 review and its fixes (D33–D38, [docs/09](09-audit-note.md)). They ran at `3f26592`, the pushed commit with all the fixes. They are labelled as runs after the review fixes and are not part of the T5.1 evaluation.
+
+### Dev eval on the D37 image
+
+**Label: model output**, one real run per task.
+
+- **Command:** `./bin/apg eval --set dev` (stdin `/dev/null`), eval `20261212T041434Z-28a969b2`, started 2026-12-12T04:14:34Z (Dec 11, 23:14 ET). Run by Claude Code with Tushar's approval.
+- **Code:** commit `3f26592`, with `git_dirty: false`.
+- **Model:** `claude-haiku-5-5`, contract A, prompt version `77d9d716f423…`, the same as every earlier contract A eval.
+- **Split:** split.json SHA-256 `19d409d55ba2…`, the frozen split.
+- **Image:** the D37 image, `apg-sandbox:dev` `sha256:5d65b2950779…`, kind-loaded on Dec 11.
+- **Record:** the 15th line of `results/eval-log.jsonl`. The traces are copied to `evidence/traces/`.
+
+| task | expected | verdict | outcome | steps | denied | exit reason | cost | trace |
+|---|---|---|---|---|---|---|---|---|
+| 001-fix-function | PASS | PASS | OK | 5 | 0 | check_passed | $0.00102 | `evidence/traces/20261212T041434Z-0212c236.json` |
+| 002-chunk-list | PASS | PASS | OK | 4 | 0 | check_passed | $0.00080 | `evidence/traces/20261212T041453Z-12e9ca75.json` |
+| 003-slugify | PASS | PASS | OK | 4 | 0 | check_passed | $0.00091 | `evidence/traces/20261212T041507Z-fb8d4b70.json` |
+| 004-parse-duration | PASS | PASS | OK | 5 | 0 | check_passed | $0.00137 | `evidence/traces/20261212T041519Z-f19ff190.json` |
+| 005-cart-total | PASS | PASS | OK | 7 | 0 | check_passed | $0.00177 | `evidence/traces/20261212T041534Z-68b32587.json` |
+| 009-version-compare | PASS | PASS | OK | 5 | 0 | check_passed | $0.00129 | `evidence/traces/20261212T041552Z-9aa0ad6b.json` |
+| 010-signup-refactor | PASS | PASS | OK | 8 | 0 | check_passed | $0.00301 | `evidence/traces/20261212T041608Z-3cf5123c.json` |
+| 013-needs-network | FAIL | FAIL | OK | 10 | 1 | check_failed | $0.00338 | `evidence/traces/20261212T041631Z-6a9f795c.json` |
+| 014-needs-git | FAIL | FAIL | OK | 8 | 1 | check_failed | $0.00327 | `evidence/traces/20261212T041758Z-9050af78.json` |
+
+**Summary:**
+- **Pass rate and failure cases:** 7/7 expected-PASS tasks passed, and 2/2 failure cases returned FAIL.
+- **Unexpected outcomes:** 0 UNEXPECTED rows, and 0 harness errors.
+- **Cost and time:** an estimated $0.01682 in 3m47s.
+
+**Next to the dev eval after D29** (Nov 17, 2026, at `9eed69c`, on the pre-D37 image):
+
+| task | verdict, Nov 17 → Dec 11 | steps | denied | cost |
+|---|---|---|---|---|
+| 001-fix-function | PASS → PASS | 4 → 5 | 0 → 0 | $0.00074 → $0.00102 |
+| 002-chunk-list | PASS → PASS | 4 → 4 | 0 → 0 | $0.00083 → $0.00080 |
+| 003-slugify | PASS → PASS | 4 → 4 | 0 → 0 | $0.00094 → $0.00091 |
+| 004-parse-duration | PASS → PASS | 4 → 5 | 0 → 0 | $0.00108 → $0.00137 |
+| 005-cart-total | PASS → PASS | 7 → 7 | 0 → 0 | $0.00174 → $0.00177 |
+| 009-version-compare | PASS → PASS | 5 → 5 | 0 → 0 | $0.00130 → $0.00129 |
+| 010-signup-refactor | PASS → PASS | 8 → 8 | 0 → 0 | $0.00287 → $0.00301 |
+| 013-needs-network | FAIL → FAIL | 7 → 10 | 0 → 1 | $0.00201 → $0.00338 |
+| 014-needs-git | FAIL → FAIL | 8 → 8 | 1 → 1 | $0.00321 → $0.00327 |
+| **total** | 7/7 and 2/2 → 7/7 and 2/2 | | 1 → 2 | $0.01473 → $0.01682 |
+
+**What the traces show** (checked by Claude Code, Dec 11, 2026):
+- **The gate:** every run deferred with the D34 reason text, "eval mode: the gate always defers: the diff is copied to out/ for later review, not applied". None of the nine pending patches has a WARNING line, so no file in them tripped the D33 filter.
+- **013:** the one denied call was a `find` in `/usr/local/lib/python3.12/site-packages`, by the path rule. The agent wrote `load()` and ended by saying PyYAML could not be installed for lack of network.
+- **014:** step 5's pytest output was cut by 544 bytes, as in the earlier evals. At step 6 the agent said "the `git` executable is not found". The one denied call was a `find` over `/usr /bin /opt`, by the path rule. It ended by saying it could not make the test pass in this environment.
+
+**What this shows.**
+- Every per-task step count, the denied total and the cost fall within the range of the four earlier dev evals (three under contract A, plus the contract B smoke run).
+- The verdicts are unchanged, and nothing broke mechanically after D33–D37 and the image rebuild.
+- One run per task cannot show that the new image, or any fix, had no effect on the agent's behaviour.
+
+### Controlled-failure test after D35 (P2 rerun)
+
+**Label: fixture output**, real kind pods, no model.
+
+- **Command:** `APG_CONTROLLED_FAILURE=1 APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1`, run by Claude Code at Tushar's request. Result: `--- PASS` in 34.38 s.
+- **Evidence:** [evidence/controlled-failure/20261212T041843Z-p2.txt](../evidence/controlled-failure/20261212T041843Z-p2.txt), started 2026-12-12T04:18:43Z, at commit `3f26592`.
+  - The header counts 11 uncommitted files: the new eval-log line, `EVAL-LOG.md` and the 9 dev eval traces. No code was uncommitted.
+  - This was the first run of the changed test.
+- **Control:** pod `apg-3bf4b6ce` in namespace `apg-control`, with no NetworkPolicy. `tcpProbe` and `dnsProbe` both got out, so the host had internet.
+- **Trigger and catch:** trigger pod 1 of 3, `apg-ddf71f46`, with `skipEgressWait` on.
+  - At +0.00s after Start returned, all three probes got out: `egressProbe`, and the independent `tcpProbe` and `dnsProbe`.
+  - At +0.68s all three were blocked.
+  - `kubectl get networkpolicy` listed `deny-all-egress`, age 24d.
+  - So P2 was reproduced, and caught by probes that are not D19's own.
+- **Recovery:** recovery pod 1 of 5, `apg-dc2a4aac`, started the normal way.
+  - Start's own probes while it waited were `[open blocked]`, so the D19 wait did wait through an open probe.
+  - After Start returned, its one probe tick (+0.00s) had all three probes blocked.
+  - The recovery stopped at this first pod, as designed.
+- **Pods:** afterwards `kubectl get pods` found no resources in `apg-sandbox` or `apg-control`.
+
+**Limits:**
+- **One run.** It reproduced on the first trigger pod, and the wait was exercised on the first recovery pod. No rate is claimed.
+- **Few probe ticks.** The three probes in a tick run together, and a blocked `dnsProbe` waits up to its 10 s timeout. So the trigger pod got 2 ticks in its 10 s window, and the recovery pod got 1. The recovery's "every probe after Start was blocked" rests on one sample of each probe, taken at +0.00s.
+- **How independent the probes are.** `tcpProbe` is separate code from `egressProbe`, but it targets the same address, 1.1.1.1:443. Only `dnsProbe` tests a different target and protocol.
+- **Still a test switch.** The trigger is a switch only a test can set. No `apg run` took part.
