@@ -2,7 +2,7 @@
 
 Drafted by Claude Code, reviewed by Tushar
 Date: Dec 11, 2026
-Status: skeleton. Only "Failed cases" is filled. The other sections are empty until the review runs.
+Status: predictions, reviewer's findings, judgments and failed cases are filled. The Gap Account is not yet written.
 
 Labels as in [docs/07](07-evidence.md): *code inspection*, *fixture output*, *model output*, *human observation*.
 
@@ -18,11 +18,96 @@ Written by Tushar, Dec 11, 2026, before the review ran.
 
 ## Reviewer's findings
 
-*Not yet written. The reviewer, named when the review runs, records findings here after Tushar's predictions are committed.*
+**Reviewer:** a fresh Claude Code session in plan mode, with no prior context of this project.
+**Date:** Dec 11, 2026, at commit `fec8f39`, after Tushar's predictions above were committed and pushed.
+**Read-only:** the reviewer edited and committed nothing in the repo and did not open this file. The only file it wrote was its report, in its own plan file outside the repo.
+
+The report follows verbatim, quoted as a block so that its own headings stay inside this section.
+
+> # Independent review of agent-proving-ground (read-only), at fec8f39
+>
+> ## Context
+> A read-only audit of the repo, done the way a grader would, at commit `fec8f39`. Nothing was edited or committed, and `docs/09-audit-note.md` was not opened. The only file written is this one, the report. There is nothing to implement. The findings are for Tushar to judge (genuine or false positive) in docs/09.
+>
+> ## Findings (most severe first)
+>
+> 1. **HIGH: the gate binds the bytes, not what the approver sees.** `internal/gate/gate.go:156` (`w.Write(diff)`), `:376-378` (`isText`).
+>    - Claim: gate.go:7 says "bound to what was shown". docs/05-gates.md:25 says "The bytes printed are exactly the bytes that are hashed".
+>    - Found: the diff of agent-written files goes raw to the terminal. `isText` only rejects NUL bytes and invalid UTF-8, so ESC (0x1b) and CR pass. A `write_file` line holding `\r` or ANSI cursor and erase codes can overwrite the `+` lines, hide a hunk, or draw a fake `check: passed` block before the real one. File names with newlines (python can create them) can inject header lines.
+>    - No test covers this, and neither docs/03 nor docs/05 lists it under "Not checked".
+>    - How I checked: code inspection, and a grep for escape or control-character handling in gate, show and tests (nothing found). I did not run an exploit.
+>
+> 2. **MEDIUM: deferred runs export the diff unattended, and one was run on the host outside the gate.**
+>    - Claims:
+>      - docs/05:18: the gate is "the only path by which a change leaves the sandbox"
+>      - docs/05:60 and docs/04:159: "nothing is exported unattended"
+>      - docs/08:101: the gate "defers and exports nothing"
+>      - docs/trace-schema.md:195: `exported_path` is "omitted when nothing left the sandbox"
+>    - Found:
+>      - gate.go:100-111 writes `out/<run_id>/pending.patch` (the full diff) on every batch or non-terminal run, and sets `exported_path`. 84 committed traces do this.
+>      - docs/07-evidence.md:479: Tushar applied B round 3's pending patch to a host temp dir and ran the agent's code with host Python. That code never passed an approve decision.
+>      - docs/05:100 ("No command applies them") leaves this out.
+>    - How I checked: code, the trace `gate` fields (jq over all 128 traces), and the docs.
+>
+> 3. **MEDIUM: in the controlled failure, the catch is not independent and the recovery did not exercise the fix.**
+>    - Claim: PLAN.md:345-357 ticks T6.1 against its own step 4, "fix, review the fix, rerun, save the new trace". The rubric asks for a failure caught by an independent check and recovered with review.
+>    - Found:
+>      - The catching probe (`probeWindow`, controlled_failure_test.go:69) runs the same `egressProbe` (kind.go:130) as the D19 fix it disables.
+>      - The trigger is a switch only a test can set. No apg run was involved and no apg trace was saved.
+>      - The "recovery" is the existing code with the switch off. No fix was written, so there was no fix to review.
+>      - In the recovery pod, Start's first probe was already `blocked` (evidence/controlled-failure/20261210T043841Z-p2.txt), so the wait never did anything.
+>      - The review's retry evidence (`[open, open, blocked]`, docs/07:632-637) is from a run whose output was not saved.
+>      - docs/07:629-631 discloses most of this, but the PLAN tick and the rubric wording overstate it.
+>    - How I checked: I read the test, kind.go, the evidence file, the commits and the push times.
+>
+> 4. **MEDIUM: the full `go test ./...` now includes a test that depends on a race and on internet access.**
+>    - Found: `TestControlledFailureP2` (controlled_failure_test.go:98-175) runs whenever a kind cluster exists. It calls `t.Fatalf` if none of 3 pods shows `open`. Its own comment says that is also what a host without internet shows.
+>    - docs/08:161-166 promises "ok for every package" and names neither condition. CLAUDE.md requires `go test ./...` before every task.
+>    - The last full-suite run on record (docs/08:166, docs/04:17) was at `ae5f017`, before this test existed. The later run is "output not saved" (docs/07:615).
+>    - How I checked: I read the code and `requireKind` (kind_test.go:102). I did not run the full suite.
+>
+> 5. **MEDIUM: the README is still the October stub.** README.md:3 says "Nothing is built yet". A fresh clone gets no run instructions from it. (T7.1 is planned; docs/08 has the steps.)
+>    - How I checked: I read the file.
+>
+> 6. **MEDIUM-LOW: the data-boundary and brief docs are stale.**
+>    - docs/02-data-boundary.md:13-14 says whether traces and the eval log are committed is "not decided yet". 128 traces and `results/eval-log.jsonl` are committed in the public repo, and their retention is still "Not decided".
+>    - docs/01:6 and docs/02:6 still say "Nothing is built yet".
+>    - How I checked: I read the docs and ran `git ls-files`.
+>
+> 7. **LOW: docs/08 says no code changed after `f40f3a1`, which is false at HEAD.** docs/08-artifact.md:17: "No Go code, check, contract or test changed after f40f3a1". 9e721df changed `Kind.Start` (internal/sandbox/kind.go) and added controlled_failure_test.go (341 lines).
+>    - How I checked: `git diff --stat f40f3a1 HEAD`.
+>
+> 8. **LOW: the "146 subtests" figure is wrong.** PLAN.md:136 and docs/03:207 say "146 subtests". There are 13 top-level tests and 133 subtests: 146 PASS lines in all. policy_test.go has not changed since 07a724f.
+>    - How I checked: `go test -v ./internal/policy` in a fresh clone.
+>
+> 9. **LOW: the three-dev-evals table uses the wrong commit labels.** docs/07:275 heads the columns `bdc7873` and `1e60cbd`, which are the commits that recorded the results. The eval log's `git_commit` values are `0345130` and `f74abc8`, which the same doc gives at :76 and :133. The third column uses the code commit `9eed69c`. docs/03:158 and docs/07:217 repeat the result-commit labels.
+>    - How I checked: jq over eval-log.jsonl, and `git log`.
+>
+> 10. **LOW: docs/07 contradicts itself on the disk limit.** docs/07:215 says an ephemeral-storage limit is "not set ... deferred". D29 set one (docs/07:221, kind.go).
+>     - How I checked: I read the doc.
+>
+> 11. **LOW: tasks/README.md gets the first-run timing wrong.** Its last line says "The model first sees 006–016 in T3.3". T3.3 ran only the dev tasks (009, 010, 013, 014). The held-out tasks 006, 007, 008, 011, 012, 015 and 016 first ran in T5.1.
+>     - How I checked: the `set` field of each eval-log entry.
+>
+> 12. **LOW: misspelt contract keys are silently ignored.** `findTask` (cmd/apg/main.go:262) uses a plain `json.Unmarshal`, so a budget key spelled wrong (for example `max_cost`) quietly falls back to the harness default. Traces and tool inputs are decoded strictly, and no test covers contracts.
+>     - How I checked: code, and a grep of the tests.
+>
+> 13. **LOW: a fresh clone cannot rebuild the same image.** sandbox/Dockerfile:2 uses `FROM python:3.12-slim` with no digest, pytest's own dependencies are not pinned, and the kind node image is not pinned. A fresh build will not match the Python 3.12.16 / `sha256:563da4cf9a41…` image recorded in docs/08:33.
+>     - How I checked: I read the files. I did not build the image.
+>
+> ## Not reviewed
+> - **The full `go test ./...` with kind and Docker:** not run. It would create pods on Tushar's cluster, and TestControlledFailureP2 opens egress on purpose.
+> - **Any model run:** not run. It needs the API key and costs money.
+> - **The price table** (`internal/budget`, haiku-5-5 at $0.10/$0.50 per M tokens): not checked against current list prices, so every cost figure is unverified.
+> - **Tushar's review and human observations:** these can only be taken on his word.
+> - **Unsaved outputs:** the Nov 11 egress incident, the apg-probe eviction test, and the Dec 9 TestKindEgressBlocked `[open, open, blocked]`.
+> - **`traces/` and `out/` on the build machine:** gitignored. The sheet's patches were checked only through their hashes.
+> - **FRICTIONAL.md, SOURCES.md and docs/trace-schema.md** (beyond the field I cite): not read.
+> - **docs/09-audit-note.md:** not opened, as instructed.
 
 ## Judgments (Tushar)
 
-*Not yet written. Tushar judges each finding genuine or false positive after the reviewer's findings are in.*
+i find all findings to be genuine. I think we should address them and fix them right now
 
 ## Failed cases
 
