@@ -1,7 +1,7 @@
 # 08 — Artifact
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Dec 9, 2026
+Date: Dec 9, 2026; updated Dec 11 and Dec 12, 2026 (T7.1: demo.sh, D39)
 
 This doc says what the working system is and how to run it, command by command. Each result carries one of four labels:
 - **model output:** a real run with `claude-haiku-5-5`, on the date given
@@ -22,6 +22,9 @@ This doc says what the working system is and how to run it, command by command. 
     - D35: the controlled-failure test is env-gated
     - D36: strict contract decoding
     - D37: the pinned sandbox image
+  - T7.1, Dec 12, 2026:
+    - D39: `apg` uses its own kind cluster, "apg" (context `kind-apg`), instead of kind's default "kind" (`kind-kind`)
+    - `demo.sh`, the quick path below
   - No task check, contract or reference patch changed after `f40f3a1`.
 
 ## Toolchain
@@ -34,7 +37,7 @@ This doc says what the working system is and how to run it, command by command. 
 | Go | go1.27.3 darwin/arm64 | `go version` | Builds and tests `apg` |
 | Docker (Docker Desktop) | client 29.7.2, server 29.7.2 (linux/arm64) | `docker version` | Builds `apg-sandbox:dev`; runs the kind node |
 | kind | v0.33.0 (go1.27.0 darwin/arm64) | `kind version` | Local Kubernetes cluster |
-| Kubernetes node | v1.37.0, `kind-control-plane`, Debian 13 | `kubectl --context kind-kind get nodes -o wide` | The node the pods run on |
+| Kubernetes node | v1.37.0, `kind-control-plane`, Debian 13 (cluster "kind", used until Dec 12). Since D39: v1.37.0, `apg-control-plane`, Debian 13, image `kindest/node:v1.37.0` (cluster "apg", created Dec 12, 2026) | `kubectl --context kind-kind get nodes -o wide`; since D39 `kubectl --context kind-apg get nodes -o wide` | The node the pods run on |
 | kubectl | client v1.37.2 | `kubectl version --client` | `apg` drives every pod through it (`os/exec`) |
 | git | 2.52.0 | `git --version` | Clone; the eval log records the commit |
 | Anthropic Go SDK | `github.com/anthropics/anthropic-sdk-go/v2` v2.4.0 | from [`go.mod`](../go.mod) | Model calls; the only dependency |
@@ -43,6 +46,60 @@ This doc says what the working system is and how to run it, command by command. 
 Not needed to run `apg`: Claude Code (2.1.341 on Dec 9, 2026), the build agent that wrote the code, and a host Python. The tasks run in the image's Python, not the host's.
 
 The model is fixed in code as `claude-haiku-5-5` ([`cmd/apg/main.go`](../cmd/apg/main.go), `const model`).
+
+## Quick path: `./demo.sh`
+
+```
+./demo.sh            # from the repo root
+./demo.sh --rebuild  # the same, but rebuild apg-sandbox:dev even if it exists
+```
+
+[`demo.sh`](../demo.sh) runs steps 0–4 and 6 below, in order, and stops at the first failure with a message.
+
+**What it checks first** (and stops on):
+- `go`, `docker`, `kind` and `kubectl` are on PATH. Every missing tool is listed in one message, with its install link and the tested version.
+- The Docker daemon answers (`docker info`). If not, it says to start Docker Desktop.
+- It then prints the four versions and the platform, with a note if the platform is not macOS arm64, the only one tested. It does not stop on that.
+- It prints whether `ANTHROPIC_API_KEY` is set, never its value.
+
+**What it does, and its side effects:**
+1. **Builds `bin/apg`** (step 1).
+2. **Builds `apg-sandbox:dev` only if it is missing** (step 2), or always with `--rebuild`. It prints the image ID.
+3. **Creates the kind cluster "apg" from `sandbox/kind.yaml` only if it is missing** (step 3).
+   - It never deletes or recreates a cluster, and it does not touch a cluster called "kind" (D39).
+   - `kind create cluster` also sets the current kubectl context to `kind-apg` in your kubeconfig.
+4. **Checks the cluster's kubelet `podPidsLimit`** (from the node's configz). If it is not 256, the cluster was not made from `sandbox/kind.yaml`, so demo.sh stops and prints the command to recreate it yourself.
+5. **Loads the image into the cluster** (`kind load docker-image apg-sandbox:dev --name apg`, step 4).
+6. **Runs task 001** (step 6):
+   - **With `ANTHROPIC_API_KEY` set:** it first says the run calls the Anthropic API (about $0.001). It then runs `./bin/apg run 001`. On a terminal, the gate asks approve / refuse / defer. Without a terminal on stdin, it says the gate will defer, copying the diff to `out/<run_id>/pending.patch`.
+   - **Without the key:** it says so, and runs `./bin/apg run 001 --no-agent`. That runs only the hidden check, with no model call. On the untouched repo the expected result is `FAIL reason=check_failed`.
+7. **Prints:** the result line, the trace path, and the `./bin/apg show <run_id>` command for the run.
+   - **Exit codes:** demo.sh exits 0 when `apg` gave a verdict, PASS or FAIL. It exits 1 when a check or step failed, and 2 when `apg` had a harness error or an option was unknown.
+- **Files it leaves:** `bin/apg`, `traces/<run_id>.json`, and `out/<run_id>/` (all git-ignored).
+- **What it never touches:** `results/eval-log.jsonl`, or anything else that is committed.
+
+**Evidence** (all Dec 12, 2026, on Tushar's Mac, at `1aa1380` plus the uncommitted T7.1 changes):
+- **With the key** (*model output*, stdin `/dev/null`, [`evidence/demo/20261212-demo-with-key.txt`](../evidence/demo/20261212-demo-with-key.txt)):
+  - Cluster "apg" did not exist, so demo.sh created it from `sandbox/kind.yaml`. The node read `podPidsLimit: 256`.
+  - The D37 image was found and not rebuilt, then loaded.
+  - It printed `001  PASS  steps=4  reason=check_passed  gate=deferred  trace=traces/20261212T181211Z-2a9fe0cb.json`, est. $0.00075, 44 s in all.
+  - The gate deferred because stdin was not a terminal, so nobody answered it.
+  - The API key does not appear in the saved output (a `grep -cF` count of 0).
+  - Trace: [`evidence/traces/20261212T181211Z-2a9fe0cb.json`](../evidence/traces/20261212T181211Z-2a9fe0cb.json). Every kubectl call in it has `--context kind-apg`.
+- **Without the key** (*fixture output*, [`evidence/demo/20261212-demo-no-key.txt`](../evidence/demo/20261212-demo-no-key.txt)):
+  - The cluster was reused, not recreated, and the image was not rebuilt.
+  - It printed `001  FAIL  steps=0  reason=check_failed  gate=skipped  trace=traces/20261212T181233Z-14cd0ff9.json`, and demo.sh exited 0.
+  - Trace: [`evidence/traces/20261212T181233Z-14cd0ff9.json`](../evidence/traces/20261212T181233Z-14cd0ff9.json).
+  - `kind load` printed "not yet present on node" on this second run too, and loaded the image again.
+- **Prerequisite failures** (*fixture output*):
+  - [`evidence/demo/20261212-prereq-docker-down.txt`](../evidence/demo/20261212-prereq-docker-down.txt): Docker Desktop was really stopped. demo.sh exited 1 with the "start Docker Desktop" message.
+  - [`evidence/demo/20261212-prereq-missing-tools.txt`](../evidence/demo/20261212-prereq-missing-tools.txt): each of go, docker, kind and kubectl was left off PATH in turn, and then all four were. Each run exited 1 and listed exactly the missing tools. An unknown option exited 2, and `--help` exited 0.
+- **Code inspection only, not run:**
+  - the `podPidsLimit` refusal (the new cluster read 256)
+  - a failed `docker build`, `kind create cluster` or `kind load`
+  - `apg` exiting 2
+  - `--rebuild`
+  - the interactive gate through demo.sh
 
 ## Commands, in order
 
@@ -81,21 +138,26 @@ docker build -t apg-sandbox:dev sandbox/
 ### 3. Create the kind cluster
 
 ```
-kind create cluster --config sandbox/kind.yaml
+kind create cluster --config sandbox/kind.yaml   # the file names the cluster "apg"
 ```
 
-- **Expected:** a cluster named `kind`, with kubectl context `kind-kind`. That name is fixed in [`internal/sandbox/kind.go`](../internal/sandbox/kind.go) (`NewKind`), and `apg` passes `--context kind-kind` on every kubectl call. The config sets kubelet `podPidsLimit: 256` ([`sandbox/kind.yaml`](../sandbox/kind.yaml), D28).
-- **Evidence:** the cluster was recreated from this config on Nov 17, 2026 (D28 in [`PLAN.md`](../PLAN.md)), and the isolation tests ran on it ([`evidence/isolation/20261117-isolation-d29.txt`](../evidence/isolation/20261117-isolation-d29.txt)). **Fixture output, Dec 9, 2026:** `kind get clusters` printed `kind`, and the node `kind-control-plane` was `Ready`, age 22d.
+- **Expected:** a cluster named `apg`, with kubectl context `kind-apg`. The config sets kubelet `podPidsLimit: 256` ([`sandbox/kind.yaml`](../sandbox/kind.yaml), D28).
+- **Why "apg" (D39, Dec 12, 2026).** The name is fixed in [`internal/sandbox/kind.go`](../internal/sandbox/kind.go) (`ClusterName`, `KubeContext`), and `apg` passes `--context kind-apg` on every kubectl call.
+  - Until Dec 12 the context was `kind-kind`, the context of kind's default cluster name. So on another machine, `apg` would have used any existing cluster called "kind", even one made without this config.
+  - `TestClusterNameInSync` keeps the name the same in Go, `sandbox/kind.yaml` and `demo.sh`.
+  - Every run recorded before Dec 12 used the cluster "kind". The evidence below for Nov 17 and Dec 9 is about that cluster.
+- **Evidence, cluster "apg":** created by `demo.sh` from this config on Dec 12, 2026. Its node read `podPidsLimit: 256`, and the full suite, the isolation tests included, passed on it ([`evidence/build/20261212-full-suite-apg.txt`](../evidence/build/20261212-full-suite-apg.txt)).
+- **Evidence, the old cluster "kind":** the cluster was recreated from this config on Nov 17, 2026 (D28 in [`PLAN.md`](../PLAN.md)), and the isolation tests ran on it ([`evidence/isolation/20261117-isolation-d29.txt`](../evidence/isolation/20261117-isolation-d29.txt)). **Fixture output, Dec 9, 2026:** `kind get clusters` printed `kind`, and the node `kind-control-plane` was `Ready`, age 22d.
 - You do not create the namespace `apg-sandbox` by hand. `Start` applies it with each pod (code inspection, `internal/sandbox/kind.go`).
 
 ### 4. Load the image into kind
 
 ```
-kind load docker-image apg-sandbox:dev
+kind load docker-image apg-sandbox:dev --name apg
 ```
 
 - **Expected:** the image is in the node's image store. The pod spec sets `imagePullPolicy: Never`, so a pod never pulls from a registry (code inspection, `internal/sandbox/kind.go`).
-- **Evidence:** loaded in T1.1 ([`PLAN.md`](../PLAN.md), T1.1). The D37 image was loaded on Dec 11, 2026. The node then listed `docker.io/library/apg-sandbox:dev` at `sha256:5d65b2950779…` (*fixture output*). **Fixture output, Dec 9, 2026:** `docker exec kind-control-plane ctr -n k8s.io images ls` lists `docker.io/library/apg-sandbox:dev` with the same digest as on the host, `sha256:563da4cf9a41…`. `crictl images` shows a different ID, `0ab850781246…`, because it prints the image config's digest rather than the index digest.
+- **Evidence:** loaded into cluster "apg" by `demo.sh` on Dec 12, 2026 ([`evidence/demo/20261212-demo-with-key.txt`](../evidence/demo/20261212-demo-with-key.txt)). The older evidence that follows is about the cluster "kind" (without `--name`): loaded in T1.1 ([`PLAN.md`](../PLAN.md), T1.1). The D37 image was loaded on Dec 11, 2026. The node then listed `docker.io/library/apg-sandbox:dev` at `sha256:5d65b2950779…` (*fixture output*). **Fixture output, Dec 9, 2026:** `docker exec kind-control-plane ctr -n k8s.io images ls` lists `docker.io/library/apg-sandbox:dev` with the same digest as on the host, `sha256:563da4cf9a41…`. `crictl images` shows a different ID, `0ab850781246…`, because it prints the image config's digest rather than the index digest.
 - Repeat this step after every rebuild in step 2.
 
 ### 5. Set the API key (environment only)
@@ -181,6 +243,11 @@ go test ./...
 ```
 
 - **Expected:** `ok` for every package. `TestControlledFailureP2` skips unless `APG_CONTROLLED_FAILURE=1` is set (D35), because it opens egress on purpose and needs the internet; run it on its own with the command in docs/07. The suite includes the tests that start real kind pods (`internal/sandbox`, for example the isolation tests) and run each task's check in `apg-sandbox:dev` (`cmd/apg/tasks_test.go`). No test calls the model; the loop tests use fake clients.
+- **Fixture output, Dec 12, 2026, at `1aa1380` plus the uncommitted T7.1 changes, on the new cluster "apg" (D39):**
+  - `go build` and `go vet` exited 0, and `go test -count=1 ./...` printed `ok` for all 10 packages (`cmd/apg` 34.5 s, `internal/sandbox` 78.3 s)
+  - `TestIsolationPids` logged `kubelet configz podPidsLimit: 256` on `apg-control-plane`, and `TestKindLifecycle` ran `kubectl --context kind-apg ...`
+  - afterwards `kubectl --context kind-apg -n apg-sandbox get pods` printed `No resources found`
+  - Full output: [`evidence/build/20261212-full-suite-apg.txt`](../evidence/build/20261212-full-suite-apg.txt).
 - **Fixture output, Dec 11, 2026, at `33020f7` plus the uncommitted D37 Dockerfile, on the D37 image, with Docker and the cluster up:**
   - exit 0, and `ok` for all 10 packages (`cmd/apg` 33.2 s, `internal/sandbox` 84.3 s)
   - `TestControlledFailureP2` was the only test skipped
@@ -205,11 +272,11 @@ go test ./...
 
 ## What does not run, or was not tested
 
-**Label: not run**, as of Dec 9, 2026.
+**Label: not run**, as of Dec 9, 2026; updated Dec 12, 2026 (T7.1).
 
 - **Fresh clone:** these steps have not been run from a fresh clone. Every run so far was in Tushar's working copy, with a cluster and image already in place. T7.2 will clone into a new folder, follow only the README, and record the result here.
-- **demo.sh:** it does not exist yet. T7.1 will add it and update this doc.
+- **demo.sh:** it ran on Dec 12, 2026, only on Tushar's Mac and only with a non-terminal stdin, so its interactive gate was not exercised. The paths listed under "Code inspection only" in the quick path were not run.
 - **One machine:** tested only on Tushar's Mac (macOS 27.2.1, arm64, Docker Desktop). Not on Linux, Intel, Windows, or a second Mac. On systems other than macOS and Linux, `isTerminal` is always false, so the gate always defers (code inspection, `cmd/apg/term_other.go`; [`docs/03-action-surface-map.md`](03-action-surface-map.md)).
 - **No model run on Dec 9:** the most recent model runs are the T5.1 held-out evals of Nov 17, 2026 ([`docs/07-evidence.md`](07-evidence.md)). This doc made no model calls.
 - **Image and cluster not rebuilt on Dec 9:** steps 2–4 were checked against the existing image (Nov 11) and cluster (Nov 17), not run again.
-- **README:** it is still the Oct 23 stub and does not describe these steps yet (T7.1).
+- **README:** rewritten for T7.1 on Dec 12, 2026. No one has yet followed it from a fresh clone (T7.2) or as a stranger (T7.3).

@@ -15,7 +15,7 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 ## Current status
 
 - **Phase:** 7 — Ship readiness
-- **Next task:** T7.1
+- **Next task:** T7.2
 - **Last updated:** Dec 12, 2026
 
 ---
@@ -377,7 +377,15 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 
 ## Phase 7 — Ship readiness (Dec 10 – Dec 15)
 
-1. **T7.1 README and demo script:** what it is, toolchain list, exact commands, results table, what ran, what did not, and a "Changes since the pitch" section. Add `./demo.sh`: checks prerequisites, builds the image, creates the cluster if missing, loads the image, runs task 001, prints the result line and trace path. Update docs/08-artifact.md with demo.sh.
+1. **T7.1 README and demo script** ✅ Done Dec 12: what it is, toolchain list, exact commands, results table, what ran, what did not, and a "Changes since the pitch" section. Add `./demo.sh`: checks prerequisites, builds the image, creates the cluster if missing, loads the image, runs task 001, prints the result line and trace path. Update docs/08-artifact.md with demo.sh.
+   - **D39:** apg uses its own kind cluster, "apg" (context `kind-apg`), not kind's default "kind". demo.sh created "apg" on Tushar's Mac; the old "kind" cluster was left as it was.
+   - **demo.sh:**
+     - With the key (model output; stdin `/dev/null`): `001  PASS  steps=4  reason=check_passed  gate=deferred`, est. $0.00075 (evidence/demo/20261212-demo-with-key.txt; trace evidence/traces/20261212T181211Z-2a9fe0cb.json).
+     - Without the key: `--no-agent`, `FAIL check_failed`, demo exit 0 (evidence/demo/20261212-demo-no-key.txt).
+     - Prerequisite failures run for real: Docker stopped, each tool missing from PATH (evidence/demo/20261212-prereq-*.txt).
+   - **Full suite on cluster "apg":** all 10 packages ok, isolation tests included, podPidsLimit 256 (evidence/build/20261212-full-suite-apg.txt).
+   - **Docs:** README rewritten for a stranger; docs/08 has the quick path and D39.
+   - **Untested until T7.2:** the interactive gate through demo.sh (every demo run so far had a non-terminal stdin, so the gate deferred). Also checked by code inspection only: the podPidsLimit refusal, failed `docker build`/`kind create`/`kind load`, apg exit 2, and `--rebuild`.
 2. **T7.2 Fresh-clone test:** clone into a new folder, follow only the README. Record the fresh-clone result in docs/08-artifact.md.
 3. **T7.3 Stranger run:** someone who did not help runs it. Write `STRANGER-RUN.md`.
 4. **T7.4 Demo:** 5 minutes or less, showing the loop, tools, and gate. Record its filename and SHA-256. Keep the MP4 out of GitHub.
@@ -464,6 +472,7 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 | D36 | Dec 11 | Strict contract decoding (review finding #12, docs/09). Made after the held-out runs (6d7bafe), in response to the finding. `findTask` decoded contract.json with plain `json.Unmarshal`, so a misspelled key (e.g. `max_cost`) silently fell back to a harness default. It now uses `DisallowUnknownFields` and rejects trailing JSON; this reaches `expected` and `required_output` too. `required_output` (in all 16 contracts, enforced by the check and read only by tasks_test.go) is now declared in the struct so it is accepted. No contract.json changed; all 16 load (`TestAllRealContractsLoadStrictly`). New test file cmd/apg/contract_keys_test.go | Decided |
 | D37 | Dec 11 | Sandbox image pinned (review finding #13, docs/09). Made after the held-out runs (6d7bafe), in response to the finding. The Dockerfile now pins `python:3.12-slim@sha256:5b5fe805d367…` (the Nov 24, 2026 build: Python 3.12.16, Debian 13.8) and pytest's dependencies at the versions in the old image (`pytest==9.2.0`, `iniconfig==2.3.1`, `packaging==26.3`, `pluggy==1.7.0`, `Pygments==2.21.0`). The base the recorded runs used (Nov 5 build, Debian 13.7; image `563da4cf9a41`) was no longer local, and the tag had moved, so it could not be pinned; Tushar chose the Nov 24 digest. Rebuilt as `5d65b2950779`, kind-loaded; same Python, same pip freeze, uid 1000, GNU sed 4.9; the full suite passed on it (evidence/build/20261211-full-suite.txt). The old image is kept locally as `apg-sandbox:pre-d37`. The kind node image is still not pinned (a gap, Tushar's decision). No dev eval on the new image yet | Decided |
 | D38 | Dec 11 | Documentation fixes (review findings #5–#11, docs/09). Made after the held-out runs (6d7bafe), in response to the findings. README replaced with a short, accurate one that points to docs/08 (the full README stays T7.1, #5). docs/01 and docs/02 no longer say "Nothing is built yet"; docs/02 records that traces (evidence/traces/) and the eval log are committed, kept for the life of the repo (#6). docs/08 lists the code changes after f40f3a1 (#7). The policy test count is 13 tests with 133 subtests (146 PASS lines), not "146 subtests" (#8). The dev evals ran at 0345130 and f74abc8; bdc7873 and 1e60cbd only recorded them (#9, docs/03, docs/07, trace-schema.md). docs/07 no longer says the ephemeral-storage limit is unset (#10). tasks/README: the held-out tasks first ran in T5.1 (#11). Docs only | Decided |
+| D39 | Dec 12 | Dedicated kind cluster "apg" (context `kind-apg`), Tushar's choice over a config check. Cause: `NewKind` hard-coded context `kind-kind`, the context of kind's default cluster name, so on another machine `apg` would silently use any existing cluster called "kind", made without `sandbox/kind.yaml` and so without `podPidsLimit: 256`, and put its namespace and pods in it; only `TestIsolationPids` read the kubelet config. Now `sandbox.ClusterName = "apg"` and `sandbox.KubeContext = "kind-apg"` are the only source in Go. `sandbox/kind.yaml` has `name: apg`, and `demo.sh` creates "apg" from it only if missing, never deletes or recreates a cluster, and stops if the cluster's configz `podPidsLimit` is not 256. `TestClusterNameInSync` keeps Go, kind.yaml and demo.sh in step. On Tushar's Mac a new cluster "apg" was created on Dec 12; the old "kind" cluster, used by every run before Dec 12, was left as it was. Made after the held-out runs (6d7bafe). CHECK/TEST CHANGE: the kind-backed tests in `internal/sandbox` (kind_test.go, isolation_test.go) and `cmd/apg` (stop_kind_test.go, timeout_kind_test.go, seeded_run_test.go) use the constants instead of `kind-kind` and `kind-control-plane`; behaviour otherwise unchanged | Decided |
 
 ---
 

@@ -86,7 +86,7 @@ One host command (`kubectl …`), as the sandbox ran it.
 | `phase` | string | yes | When it ran (see the phase list below). |
 | `actor` | string | yes | `agent` if it carried out an agent tool call, otherwise `harness`. Only phase `agent` has actor `agent`. |
 | `step` | int | no | The agent step it belongs to (phases `agent` and `policy`); omitted otherwise. |
-| `args` | array of string | yes | The exact argv run on the host, e.g. `["kubectl", "--context", "kind-kind", "-n", "apg-sandbox", "exec", "apg-…", "--", "cat", "/workspace/calc/ops.py"]`. Fake sandboxes in tests may leave it empty; the kind sandbox always fills it. |
+| `args` | array of string | yes | The exact argv run on the host, e.g. `["kubectl", "--context", "kind-kind", "-n", "apg-sandbox", "exec", "apg-…", "--", "cat", "/workspace/calc/ops.py"]` (runs before Dec 12, 2026 used context `kind-kind`; since D39 it is `kind-apg`). Fake sandboxes in tests may leave it empty; the kind sandbox always fills it. |
 | `stdout`, `stderr` | string | yes | Output, untruncated. |
 | `exit_code` | int | yes | The host command's exit code; -1 if it could not run or its context expired. |
 
