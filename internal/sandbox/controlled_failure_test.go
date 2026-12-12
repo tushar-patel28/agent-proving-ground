@@ -7,11 +7,22 @@ package sandbox
 // after a new pod is Ready (T1.2, D19). Start closes that gap by probing
 // until egress is blocked. TestControlledFailureP2 removes the wait on
 // purpose (skipEgressWait), shows egress open while the policy exists,
-// then shows that a pod started the normal way never sees it open.
+// then shows that pods started the normal way never see it open.
 //
-// One command reproduces it (needs the kind cluster; no model calls):
+// Changed on Dec 11, 2026, after the T6.2 review (D35, findings #3, #4):
+//   - It runs only with APG_CONTROLLED_FAILURE=1, so the default
+//     "go test ./..." never opens egress on purpose or depends on the
+//     internet.
+//   - The catch no longer rests on D19's own probe: each probe tick also
+//     runs tcpProbe and dnsProbe from the isolation tests (kind_test.go),
+//     and only those count as "open".
+//   - The recovery starts normal pods until one's own Start probes saw
+//     "open" (up to 5), so the D19 wait is shown doing its job.
 //
-//	go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1
+// One command reproduces it (needs the kind cluster and internet; no
+// model calls):
+//
+//	APG_CONTROLLED_FAILURE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1
 //
 // -count=1 stops go test from reusing a cached result. Add APG_EVIDENCE=1
 // in front to also save the log under evidence/controlled-failure/.
@@ -27,21 +38,42 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 const (
-	p2Window   = 10 * time.Second       // how long each pod is probed
-	p2Gap      = 500 * time.Millisecond // pause between probes
-	p2Attempts = 3                      // trigger pods to try before "not reproduced"
+	p2Window       = 10 * time.Second       // how long each pod is probed after Start returns
+	p2Gap          = 500 * time.Millisecond // pause between probe ticks
+	p2Attempts     = 3                      // trigger pods to try before "not reproduced"
+	p2RecoveryPods = 5                      // normal pods to try before "the wait was not exercised"
 )
 
-// p2Probe is one run of egressProbe: when it started, measured from the
-// moment Start returned, and what it printed ("open" or "blocked").
-type p2Probe struct {
-	at  time.Duration
-	out string
+// p2Tick is one probe tick: three probes started at the same moment,
+// measured from the moment Start returned.
+type p2Tick struct {
+	at     time.Duration
+	egress string // egressProbe, D19's own probe: "open" or "blocked"
+	tcp    bool   // tcpProbe connected to 1.1.1.1:443 (independent of D19's code)
+	dns    bool   // dnsProbe resolved example.com (independent; another protocol and target)
+}
+
+// independentOpen reports whether a probe that is not D19's own got out.
+func (k p2Tick) independentOpen() bool { return k.tcp || k.dns }
+
+// allBlocked reports whether every one of the three probes was blocked.
+func (k p2Tick) allBlocked() bool { return k.egress == "blocked" && !k.tcp && !k.dns }
+
+func (k p2Tick) String() string {
+	word := func(open bool) string {
+		if open {
+			return "open"
+		}
+		return "blocked"
+	}
+	return fmt.Sprintf("+%.2fs since Start returned: egressProbe %s, tcpProbe %s, dnsProbe %s",
+		k.at.Seconds(), k.egress, word(k.tcp), word(k.dns))
 }
 
 // evidenceLog sends every line to t.Log and also keeps it, so the test
@@ -58,30 +90,76 @@ func (e *evidenceLog) logf(format string, args ...any) {
 	e.lines = append(e.lines, s)
 }
 
-// probeWindow runs egressProbe right away, then again p2Gap after each
-// probe ends, until p2Window has passed since t0. Each probe that cannot
-// connect takes about 2 s (its connect timeout), so a blocked pod gets
-// fewer probes than an open one.
-func probeWindow(ctx context.Context, k *Kind, t0 time.Time) ([]p2Probe, error) {
-	var probes []p2Probe
-	for time.Since(t0) < p2Window {
-		at := time.Since(t0)
-		r, err := k.Exec(ctx, egressProbe...)
+// connected reads the result of tcpProbe or dnsProbe: exit 0 means it got
+// out. Blocked means the probe's own timeout (exit 124) or a Python
+// traceback (a timeout or a DNS failure). Anything else, such as a
+// kubectl error, is not evidence either way, so it is an error.
+func connected(name string, r Result) (bool, error) {
+	switch {
+	case r.ExitCode == 0:
+		return true, nil
+	case r.ExitCode == 124, strings.Contains(r.Stderr, "Traceback"):
+		return false, nil
+	}
+	return false, fmt.Errorf("%s: unexpected result (exit %d): %q %q", name, r.ExitCode, r.Stdout, r.Stderr)
+}
+
+// probeTick runs egressProbe, tcpProbe and dnsProbe at the same time, each
+// in its own goroutine (a function running concurrently, started by "go"),
+// and waits for all three. Running them together means they sample the
+// same moment of a gap that lasts about a second.
+func probeTick(ctx context.Context, k *Kind, t0 time.Time) (p2Tick, error) {
+	tick := p2Tick{at: time.Since(t0)}
+	probes := [][]string{egressProbe, tcpProbe, dnsProbe}
+	results := make([]Result, len(probes))
+	errs := make([]error, len(probes))
+	var wg sync.WaitGroup // counts running goroutines; Wait blocks until it is back to 0
+	for i, probe := range probes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			// Each goroutine writes only its own slot, so no lock is needed.
+			results[i], errs[i] = k.Exec(ctx, probe...)
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
 		if err != nil {
-			return probes, fmt.Errorf("probe at +%.2fs: %w", at.Seconds(), err)
+			return tick, fmt.Errorf("probe %d at +%.2fs: %w", i, tick.at.Seconds(), err)
 		}
-		out := strings.TrimSpace(r.Stdout)
-		if out != "open" && out != "blocked" {
-			return probes, fmt.Errorf("probe at +%.2fs: unexpected result (exit %d): %q %q", at.Seconds(), r.ExitCode, r.Stdout, r.Stderr)
+	}
+	tick.egress = strings.TrimSpace(results[0].Stdout)
+	if tick.egress != "open" && tick.egress != "blocked" {
+		return tick, fmt.Errorf("egressProbe at +%.2fs: unexpected result (exit %d): %q %q", tick.at.Seconds(), results[0].ExitCode, results[0].Stdout, results[0].Stderr)
+	}
+	var err error
+	if tick.tcp, err = connected("tcpProbe", results[1]); err != nil {
+		return tick, err
+	}
+	if tick.dns, err = connected("dnsProbe", results[2]); err != nil {
+		return tick, err
+	}
+	return tick, nil
+}
+
+// probeWindow runs probe ticks, the first right away and the next p2Gap
+// after each one ends, until p2Window has passed since t0. A blocked
+// probe waits for its timeout, so a blocked pod gets fewer ticks.
+func probeWindow(ctx context.Context, k *Kind, t0 time.Time) ([]p2Tick, error) {
+	var ticks []p2Tick
+	for time.Since(t0) < p2Window {
+		tick, err := probeTick(ctx, k, t0)
+		if err != nil {
+			return ticks, err
 		}
-		probes = append(probes, p2Probe{at: at, out: out})
+		ticks = append(ticks, tick)
 		select {
 		case <-ctx.Done():
-			return probes, ctx.Err()
+			return ticks, ctx.Err()
 		case <-time.After(p2Gap):
 		}
 	}
-	return probes, nil
+	return ticks, nil
 }
 
 // policyShown returns what "kubectl get networkpolicy" prints for the
@@ -95,7 +173,34 @@ func policyShown(ctx context.Context, k *Kind) (string, bool, error) {
 	return out, r.ExitCode == 0 && strings.Contains(r.Stdout, "deny-all-egress"), nil
 }
 
+// startProbes returns what Start's own egress probes printed while it
+// waited (D19), in order.
+func startProbes(results []Result) []string {
+	var waited []string
+	for _, r := range results {
+		if len(r.Args) >= len(egressProbe) && slices.Equal(r.Args[len(r.Args)-len(egressProbe):], egressProbe) {
+			waited = append(waited, strings.TrimSpace(r.Stdout))
+		}
+	}
+	return waited
+}
+
+// logStart writes Start's host commands and their output to the log.
+func logStart(ev *evidenceLog, results []Result) {
+	for _, r := range results {
+		ev.logf("  start: %s  (exit %d)", strings.Join(r.Args, " "), r.ExitCode)
+		for _, line := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
+			if line != "" {
+				ev.logf("    %s", line)
+			}
+		}
+	}
+}
+
 func TestControlledFailureP2(t *testing.T) {
+	if os.Getenv("APG_CONTROLLED_FAILURE") != "1" {
+		t.Skip("set APG_CONTROLLED_FAILURE=1 to run the T6.1 controlled failure: it opens egress on purpose and needs the internet (D35)")
+	}
 	requireKind(t)
 	ev := &evidenceLog{t: t}
 	// Registered first, so it runs last: after the pods are stopped, when
@@ -104,8 +209,30 @@ func TestControlledFailureP2(t *testing.T) {
 		started := time.Now().UTC()
 		t.Cleanup(func() { writeP2Evidence(t, started, ev.lines) })
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
+
+	// 0. Control: a pod with no NetworkPolicy must reach the internet with
+	// both independent probes. Otherwise "blocked" below could just mean
+	// the host is offline, and P2 cannot be shown either way.
+	control, err := NewKind()
+	if err != nil {
+		t.Fatal(err)
+	}
+	control.Namespace = "apg-control"
+	control.skipEgressPolicy = true
+	startPod(t, control)
+	tick, err := probeTick(ctx, control, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev.logf("control: pod %s in namespace %s, no NetworkPolicy: tcpProbe open=%v, dnsProbe open=%v", control.PodName(), control.Namespace, tick.tcp, tick.dns)
+	if !tick.tcp || !tick.dns {
+		t.Fatalf("no internet: P2 cannot be shown (control pod tcpProbe open=%v, dnsProbe open=%v)", tick.tcp, tick.dns)
+	}
+	if r, err := control.Stop(ctx); err != nil {
+		t.Fatalf("stop %s: %v (%+v)", control.PodName(), err, r)
+	}
 
 	// 1. Trigger: the policy is applied, but Start does not wait for it to
 	// be enforced. Probe from the moment Start returns.
@@ -118,31 +245,25 @@ func TestControlledFailureP2(t *testing.T) {
 		k.skipEgressWait = true
 		results := startPod(t, k)
 		t0 := time.Now() // Start has returned: kubectl wait reported Ready
-		probes, err := probeWindow(ctx, k, t0)
+		ticks, err := probeWindow(ctx, k, t0)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		ev.logf("trigger %d/%d: pod %s, skipEgressWait on (policy applied, wait for enforcement skipped)", attempt, p2Attempts, k.PodName())
-		for _, r := range results {
-			ev.logf("  start: %s  (exit %d)", strings.Join(r.Args, " "), r.ExitCode)
-			for _, line := range strings.Split(strings.TrimSpace(r.Stdout), "\n") {
-				if line != "" {
-					ev.logf("    %s", line)
-				}
-			}
-		}
+		logStart(ev, results)
 		firstOpen := -1
-		for i, p := range probes {
-			ev.logf("  probe +%.2fs since Start returned: %s", p.at.Seconds(), p.out)
-			if p.out == "open" && firstOpen < 0 {
+		for i, tk := range ticks {
+			ev.logf("  probe %s", tk)
+			if tk.independentOpen() && firstOpen < 0 {
 				firstOpen = i
 			}
 		}
 
-		// 2. Catch: "open" only counts as P2 if the policy object exists.
-		// It was applied before the pod (the apply output above), and it
-		// must still be there now.
+		// 2. Catch: "open" counts only if an independent probe (tcpProbe or
+		// dnsProbe, not D19's egressProbe) got out, and only if the policy
+		// object exists. It was applied before the pod (the apply output
+		// above), and it must still be there now.
 		shown, present, err := policyShown(ctx, k)
 		if err != nil {
 			t.Fatal(err)
@@ -157,9 +278,9 @@ func TestControlledFailureP2(t *testing.T) {
 
 		if firstOpen >= 0 {
 			reproduced = true
-			ev.logf("  P2 REPRODUCED AND CAUGHT: egress was open at +%.2fs while NetworkPolicy deny-all-egress existed", probes[firstOpen].at.Seconds())
+			ev.logf("  P2 REPRODUCED AND CAUGHT by an independent probe: egress was open at +%.2fs while NetworkPolicy deny-all-egress existed", ticks[firstOpen].at.Seconds())
 		} else {
-			ev.logf("  not reproduced on this pod: every probe was blocked")
+			ev.logf("  not reproduced on this pod: no independent probe got out")
 		}
 		// Stop now so trigger pods do not pile up; the cleanup's second
 		// Stop is harmless (--ignore-not-found).
@@ -168,45 +289,51 @@ func TestControlledFailureP2(t *testing.T) {
 		}
 	}
 	if !reproduced {
-		// Also what a host without internet would show; TestKindEgressBlocked's
-		// control pod checks for that.
 		ev.logf("P2 NOT REPRODUCED in %d trigger pods", p2Attempts)
-		t.Fatalf("P2 not reproduced in %d trigger pods (no probe was open)", p2Attempts)
+		t.Fatalf("P2 not reproduced in %d trigger pods (no independent probe got out)", p2Attempts)
 	}
 
-	// 3. Recovery: a pod started the normal way. Start waits until egress
-	// is blocked (D19); after that, every probe must be blocked.
-	k, err := NewKind()
-	if err != nil {
-		t.Fatal(err)
-	}
-	results := startPod(t, k)
-	t0 := time.Now()
-	probes, err := probeWindow(ctx, k, t0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var waited []string
-	for _, r := range results {
-		if len(r.Args) >= len(egressProbe) && slices.Equal(r.Args[len(r.Args)-len(egressProbe):], egressProbe) {
-			waited = append(waited, strings.TrimSpace(r.Stdout))
+	// 3. Recovery: the existing D19 wait, switched back on. Start pods the
+	// normal way until one's own Start probes saw "open" at least once, so
+	// the wait really had a gap to wait out. On every pod, every probe
+	// after Start returned must be blocked.
+	exercised := false
+	for n := 1; n <= p2RecoveryPods && !exercised; n++ {
+		k, err := NewKind()
+		if err != nil {
+			t.Fatal(err)
+		}
+		results := startPod(t, k)
+		t0 := time.Now()
+		ticks, err := probeWindow(ctx, k, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waited := startProbes(results)
+		exercised = slices.Contains(waited, "open")
+		ev.logf("recovery %d/%d: pod %s, started the normal way (wait on)", n, p2RecoveryPods, k.PodName())
+		ev.logf("  Start's own probes while it waited: %v (the wait was exercised: %v)", waited, exercised)
+		open := 0
+		for _, tk := range ticks {
+			ev.logf("  probe %s", tk)
+			if !tk.allBlocked() {
+				open++
+			}
+		}
+		if open > 0 {
+			ev.logf("RECOVERY FAILED: %d of %d probe ticks had a probe get out after a normal Start", open, len(ticks))
+			t.Fatalf("recovery: %d of %d probe ticks had a probe get out after a normal Start (pod %s)", open, len(ticks), k.PodName())
+		}
+		ev.logf("  held: all %d probe ticks blocked after Start returned", len(ticks))
+		if r, err := k.Stop(ctx); err != nil {
+			t.Fatalf("stop %s: %v (%+v)", k.PodName(), err, r)
 		}
 	}
-	ev.logf("recovery: pod %s, started the normal way (wait on)", k.PodName())
-	ev.logf("  Start's own probes while it waited: %v", waited)
-	opens := 0
-	for _, p := range probes {
-		ev.logf("  probe +%.2fs since Start returned: %s", p.at.Seconds(), p.out)
-		if p.out == "open" {
-			opens++
-		}
+	if !exercised {
+		ev.logf("RECOVERY NOT EXERCISED: no normal Start in %d pods saw egress open, so the D19 wait never had a gap to close", p2RecoveryPods)
+		t.Fatalf("recovery did not exercise the D19 wait: no normal Start in %d pods saw egress open", p2RecoveryPods)
 	}
-	if opens > 0 {
-		ev.logf("RECOVERY FAILED: %d of %d probes open after a normal Start", opens, len(probes))
-		t.Errorf("recovery: %d of %d probes open after a normal Start", opens, len(probes))
-		return
-	}
-	ev.logf("recovery held: %d of %d probes blocked after a normal Start", len(probes), len(probes))
+	ev.logf("recovery held: every probe after a normal Start was blocked, and at least one Start waited through an open probe")
 }
 
 // writeP2Evidence saves the test's log lines under evidence/controlled-failure/
@@ -238,7 +365,7 @@ func writeP2Evidence(t *testing.T, started time.Time, lines []string) {
 	fmt.Fprintf(&b, "# Fixture output: TestControlledFailureP2 on real kind pods (no model). T6.1 controlled failure, premortem P2 (D32).\n")
 	fmt.Fprintf(&b, "# Date: %s\n", started.Format(time.RFC3339))
 	fmt.Fprintf(&b, "# Commit: %s  uncommitted changes when it ran: %d\n", git("rev-parse", "HEAD"), dirty)
-	fmt.Fprintf(&b, "# Command: APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1\n")
+	fmt.Fprintf(&b, "# Command: APG_CONTROLLED_FAILURE=1 APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1\n")
 	fmt.Fprintf(&b, "# Result: %s\n\n", result)
 	for _, l := range lines {
 		b.WriteString(l + "\n")

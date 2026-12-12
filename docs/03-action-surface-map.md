@@ -177,6 +177,8 @@ The T6.1 controlled failure (premortem P2) removes the D19 egress wait on purpos
 - `NewKind` never sets either switch (100 tries).
 - No non-test file in the package assigns either switch, sets it in a struct literal, or takes its address. It parses the files with `go/ast` to check this.
 
+**Run it only on purpose** (D35): the test skips unless `APG_CONTROLLED_FAILURE=1` is set, so the default `go test ./...` never opens egress.
+
 **What the trigger showed** (*fixture output*, Dec 9, 2026, at [`140b8d5`](https://github.com/tushar-patel28/agent-proving-ground/commit/140b8d5)): with `skipEgressWait` set, the first probe after Start returned was `open` while `deny-all-egress` existed. A pod started the normal way had 4 of 4 probes blocked. The evidence is [evidence/controlled-failure/20261210T043841Z-p2.txt](../evidence/controlled-failure/20261210T043841Z-p2.txt), and the write-up is docs/07, "Controlled failure (T6.1, premortem P2)".
 
 **Not set: a documented gap** (Tushar's decision, Nov 17, 2026):
@@ -215,5 +217,5 @@ Gaps the policy has and that nothing tests yet:
   - Allowed, showing the python limit: the symlink creation and the `/etc/hostname` read.
   - The bug was not fixed, so the check failed: `FAIL check_failed`.
 - **Model run**, `apg run 001` with `claude-haiku-5-5`, Nov 13, 2026: `001  PASS  steps=7  reason=check_passed`, `evidence/traces/20261113T204837Z-3a19814c.json`. Its 6 tool calls were all allowed, and none was denied (step 7 was the final reply). The model listed files with `find`, read three files, rewrote `calc/ops.py` with `write_file`, and ran `python -m pytest -q tests/test_ops.py`.
-- **Controlled failure, T6.1** (fixture output, real kind pods, no model), Dec 9, 2026, at [`140b8d5`](https://github.com/tushar-patel28/agent-proving-ground/commit/140b8d5): `APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1`. With `skipEgressWait` set, the first probe was `open` and the next, at +0.60s, `blocked`. The normal Start pod had 4 of 4 probes blocked ([evidence/controlled-failure/20261210T043841Z-p2.txt](../evidence/controlled-failure/20261210T043841Z-p2.txt); docs/07).
+- **Controlled failure, T6.1** (fixture output, real kind pods, no model), Dec 9, 2026, at [`140b8d5`](https://github.com/tushar-patel28/agent-proving-ground/commit/140b8d5): `APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1`. Since D35 the command also needs `APG_CONTROLLED_FAILURE=1` (docs/07). With `skipEgressWait` set, the first probe was `open` and the next, at +0.60s, `blocked`. The normal Start pod had 4 of 4 probes blocked ([evidence/controlled-failure/20261210T043841Z-p2.txt](../evidence/controlled-failure/20261210T043841Z-p2.txt); docs/07).
 - **Isolation tests** (fixture output, real kind pods, no model), Nov 17, 2026, at `0a7511a`: `evidence/isolation/20261117-isolation.txt`. All 9 limits in the table above held, and no test was skipped. Rerun at `9eed69c` after D29: `evidence/isolation/20261117-isolation-d29.txt`. All 11 rows held.

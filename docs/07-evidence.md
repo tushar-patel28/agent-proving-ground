@@ -606,11 +606,13 @@ The failure: a new pod can reach the internet for a moment after it is Ready, al
 
 ### 2. Triggered
 
-- **The one command** (needs the kind cluster; no model calls):
+- **The one command** (needs the kind cluster and the internet; no model calls), since D35 (Dec 11, 2026):
   ```
-  APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1
+  APG_CONTROLLED_FAILURE=1 APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1
   ```
-  `APG_EVIDENCE=1` makes the test write its log to `evidence/controlled-failure/`. Without it, the test only logs.
+  - `APG_CONTROLLED_FAILURE=1` is needed since D35. Without it the test skips, so the default `go test ./...` never opens egress on purpose.
+  - `APG_EVIDENCE=1` makes the test write its log to `evidence/controlled-failure/`. Without it, the test only logs.
+  - The Dec 9 run used `APG_EVIDENCE=1 go test ./internal/sandbox -run TestControlledFailureP2 -v -count=1`, before the env gate existed. Its evidence file records that command.
 - **The trigger** is the test-only switch `skipEgressWait` in `internal/sandbox/kind.go`. With it set, the NetworkPolicy is still applied, but `Start` returns as soon as the pod is Ready and does not call `waitEgressBlocked`, so the D19 wait is removed on purpose. The test then probes every 0.5 s for 10 s, measured from the moment `Start` returned. *Label: code inspection.*
 - **apg cannot set it.** The field is unexported, so no other package, `cmd/apg` included, can name it (the Go compiler refuses). `TestEgressSwitchesTestOnly` (`internal/sandbox/controlled_failure_test.go`) checks that `NewKind` never sets it, or `skipEgressPolicy`. It also checks that no non-test file in the package assigns either one, sets it in a struct literal, or takes its address. *Label: code inspection* (the field rule); *fixture output*, Dec 9, 2026 (the test passed in `go test -short ./...` and in the full suite; output not saved).
 
@@ -622,11 +624,12 @@ The failure: a new pod can reach the internet for a moment after it is Ready, al
 - **Egress open:** on trigger pod `apg-729c326d`, the first probe, started at +0.00s, reported `open`. The next probe, started at +0.60s, reported `blocked`, and so did the three after it (+3.21s, +5.83s, +8.43s). P2 reproduced on the first of up to 3 trigger pods.
 - **The policy existed:** after the probes, `kubectl get networkpolicy -n apg-sandbox` listed `deny-all-egress`, age 22d.
 - **What the check is independent of:** the probe is a real TCP connection from inside the pod to 1.1.1.1:443 (`egressProbe` in `internal/sandbox/kind.go`), so it observes real traffic, not the policy object. The policy object existed, and egress was still open. A check that only read the policy object would have found it present.
+- **What it is not independent of** (review finding #3): `egressProbe` is the same probe the D19 wait uses. So on Dec 9 the gap was caught by the fix's own code, not by a separate check. D35 adds independent probes (see "Changes after the review" below).
 - **Timing:** the times are when each probe started, measured on the host from `Start`'s return. They do not show the exact moment egress closed, only that the probe started at +0.60s was blocked.
 
 ### 4. Recovered, with review
 
-- **The recovery is the existing D19 wait**, the default path: a pod started normally waits until a probe reports `blocked`. Nothing new was written to recover. *Label: code inspection* (`Start` and `waitEgressBlocked`, `internal/sandbox/kind.go`).
+- **The recovery is re-enabling the existing D19 guard**: the switch is off, the default path, so a pod started normally waits until a probe reports `blocked`. No new fix was written. So there was no new fix to review, and Tushar's review below is of the existing wait. *Label: code inspection* (`Start` and `waitEgressBlocked`, `internal/sandbox/kind.go`).
 - **The recovery pod** `apg-f6e1d8f0` was started the normal way. All 4 of 4 probes after `Start` returned were `blocked` (+0.00s, +2.61s, +5.23s, +7.88s). *Label: fixture output*, same evidence file.
 - **This run did not show the wait closing a gap.** The recovery pod's own `Start` probes were `[blocked]` at once: egress was already blocked when `Start` first probed. The committed evidence that the wait closes a gap is the count above ("Start's egress probes in the committed traces (Dec 9, 2026)", under Isolation tests). There, 117 of 128 traces had at least one `open` before `blocked`.
 - **TestKindEgressBlocked, Dec 9:** in the full suite on Dec 9, 2026, `TestKindEgressBlocked` logged `Start's egress probes: [open open blocked]`. That run was reported in the Claude Code session, but its output was not saved to a file. *Label: fixture output*, not saved.
@@ -635,6 +638,18 @@ The failure: a new pod can reach the internet for a moment after it is Ready, al
   I checked that normal Start waits for the pod to be Ready, then calls `waitEgressBlocked`. An `open` result keeps it waiting, and `Start` returns successfully once the probe reports `blocked`. In the recovery run, `Start`’s first probe already reported `blocked`, and all four probes after it returned were blocked too. The earlier `TestKindEgressBlocked` sequence of `[open, open, blocked]` shows the retry behavior in action. I’d keep this recovery run as recorded because it shows what happened on the first attempt.
 
   The `[open, open, blocked]` sequence he cites is the unsaved Dec 9 run above.
+
+### Changes after the review (Dec 11, 2026, D35)
+
+These changes were made after the T6.2 review (docs/09, findings #3 and #4), not before the first run. **The changed test has not run yet**: Tushar runs it after reviewing the change. The Dec 9 evidence file and docs/t6-prediction.md are unchanged. *Label: code inspection*, [internal/sandbox/controlled_failure_test.go](../internal/sandbox/controlled_failure_test.go).
+- **Env gate (#4).** `TestControlledFailureP2` skips unless `APG_CONTROLLED_FAILURE=1`. The default `go test ./...` no longer depends on a race or on internet access.
+- **Internet control.** A pod with no NetworkPolicy must first reach the internet with `tcpProbe` and `dnsProbe`. Otherwise the test fails with "no internet", instead of reporting "not reproduced".
+- **Independent catch (#3).** Each probe tick runs three probes at the same moment: `egressProbe` (D19's own), plus `tcpProbe` (TCP to 1.1.1.1:443) and `dnsProbe` (DNS for example.com). The last two are the isolation tests' probes, in `internal/sandbox/kind_test.go`. P2 counts as reproduced only if `tcpProbe` or `dnsProbe` got out while `deny-all-egress` existed.
+- **A recovery that exercises the wait (#3).**
+  - It starts normal pods, up to 5, until one's own Start probes saw `open` at least once, so the wait really had a gap to close.
+  - Every probe after Start returned must be blocked on every one of those pods.
+  - If no Start in 5 pods saw `open`, the test fails: "recovery did not exercise the D19 wait".
+- **Still true after D35.** The trigger is a switch only a test can set. No `apg run` takes part, and no apg trace is saved. The recovery is still the existing D19 guard, not a new fix.
 
 ### Limits
 
