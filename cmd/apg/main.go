@@ -9,6 +9,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -258,9 +259,27 @@ func findTask(tasksDir, short string) (task, error) {
 		MaxPolicyViolations *int     `json:"max_policy_violations"`
 
 		Expected *expectation `json:"expected"` // optional when parsing; every real task has one (tasks_test.go)
+
+		// RequiredOutput is declared so the strict decoder below accepts it.
+		// The harness does not use it: the hidden check enforces it, and
+		// tasks_test.go checks it against check.sh.
+		RequiredOutput *struct {
+			TestsPass      bool     `json:"tests_pass"`
+			UnchangedFiles []string `json:"unchanged_files"`
+		} `json:"required_output"`
 	}
-	if err := json.Unmarshal(b, &contract); err != nil {
+	// Strict decoding (D36): an unknown key, such as a misspelled
+	// "max_cost", is an error instead of being ignored (which would quietly
+	// fall back to a harness default). This also applies inside "expected"
+	// and "required_output".
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&contract); err != nil {
 		return task{}, fmt.Errorf("task %s: contract.json: %w", tk.ID, err)
+	}
+	// Exactly one JSON value: a second Decode must find the end of input.
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return task{}, fmt.Errorf("task %s: contract.json: more than one JSON value", tk.ID)
 	}
 	switch {
 	case contract.ID != tk.ID:
