@@ -2,7 +2,7 @@
 
 Drafted by Claude Code, reviewed by Tushar
 Date: Dec 11, 2026
-Status: predictions, reviewer's findings, judgments and failed cases are filled. The Gap Account is not yet written.
+Status: predictions, reviewer's findings, judgments and failed cases are filled. The Gap Account is a draft by Claude Code, for Tushar to edit.
 
 Labels as in [docs/07](07-evidence.md): *code inspection*, *fixture output*, *model output*, *human observation*.
 
@@ -175,4 +175,47 @@ None on record (*code inspection*, Dec 11, 2026):
 
 ## Gap Account
 
-*Not yet written. Tushar writes it after the judgments.*
+**Draft by Claude Code, for Tushar to edit.** Written Dec 11, 2026, after the fixes for the review findings (D33–D38, [PLAN.md](../PLAN.md)). It says what this audit could not reach. It is not a list of results.
+
+### 1. What the reviewer said it could not review, and where each item stands now
+
+| Item (the reviewer's "Not reviewed" list) | Status after D33–D38 |
+|---|---|
+| The full `go test ./...` with kind and Docker | **Partly closed.** Claude Code ran it on Dec 11, 2026 on the D37 image: all 10 packages `ok`, with the output saved ([evidence/build/20261211-full-suite.txt](../evidence/build/20261211-full-suite.txt)). The reviewer itself still has not run it. `TestControlledFailureP2` now skips by default (D35), and its changed version has not run. |
+| Any model run | **Open.** The last model runs are the T5.1 held-out evals of Nov 17, 2026. No model has run on the D33–D37 code or on the rebuilt image. A dev eval on it is waiting for Tushar's approval. |
+| The price table | **Open.** Every cost in the packet is an estimate from the list prices in `internal/budget`. Nobody has compared them with current prices or with billed usage. |
+| Tushar's review and human observations | **Open by nature.** The diff review, the gate answers of Nov 13, the Nov 18 host check and his notes can only be taken on his word. |
+| Unsaved outputs: the Nov 11 egress incident, the apg-probe eviction test, the Dec 9 `[open, open, blocked]` | **Open, and cannot be recovered.** One new saved line helps: in the Dec 11 full suite, `TestKindEgressBlocked` logged `Start's egress probes: [open blocked]`, so the D19 wait was seen waiting through an open probe (saved, fixture output). |
+| `traces/` and `out/` on the build machine | **Open.** Both are still git-ignored. `out/` holds the pending patches, which are copies of agent code that left the pod (D34). |
+| FRICTIONAL.md, SOURCES.md, docs/trace-schema.md | **Open.** None of the three was reviewed. FRICTIONAL.md is Tushar's own text, and Claude Code neither reads nor edits it. |
+| docs/09 | Not opened, by design. |
+
+### 2. What a reviewer of this kind can never reach
+
+The reviewer was an AI session reading the repo. It had no cluster, no API key, and no access to unsaved runs or to Tushar's own observations. A reviewer like that cannot check:
+- **Whether a run happened as recorded.** Traces, evidence files and the eval log are plain files, written by the harness and committed by the same people who built it. Nothing signs them. Git and GitHub times show the order of commits and pushes, not what happened on the machine.
+- **Live behaviour.** For example, how fast kindnet enforces a policy, timing races, eviction, or the pod's limits under load. Reading the code and the saved output is not the same as watching the pods.
+- **The model.** Its behaviour and how much it varies, or anything else that needs an API call.
+- **Billed cost.** Only the Console has it.
+- **Whether a person read a diff.** The gate binds an approval to the exact bytes shown, but a pseudo-terminal answers the same way a person does, and the trace records `interactive: true` either way ([docs/05](05-gates.md), "The pty limit"). Showing what was approved does not show how carefully it was read (Tushar's prediction 5).
+- **That Tushar reviewed the tests-first commits before the implementation.** Git shows the order of the commits, not the review ([docs/05](05-gates.md)).
+- **The state of the build machine.** The local images (including `apg-sandbox:pre-d37`), `out/`, `traces/`, and the shell environment.
+- **Things never written down.** Unsaved terminal output, spoken decisions, and the friction log kept in the claude.ai Project.
+
+### 3. Predicted, but not raised by the reviewer
+
+From Tushar's predictions above, before his own scoring:
+- **Prediction 2:** the refusal stop has no test. It is still true. No test covers it, and [docs/04](04-plan.md) lists it under "Not checked".
+- **Prediction 3:** the held-out 015 and 016 traces were never reviewed. It is still true ([docs/07](07-evidence.md), "Honest limits (T5.2)", point 5).
+- **Prediction 5:** the limit of the approval evidence. It is stated in part 2 above.
+
+### 4. Gaps still open after D33–D38
+
+- **The read-only root filesystem** is still not set ([docs/03](03-action-surface-map.md)).
+- **The kind node image** (`kindest/node`) is not pinned, by Tushar's decision (D37).
+- **The image the recorded runs used cannot be rebuilt.** Its base was the Nov 5 build of `python:3.12-slim`, which is gone. The pinned Nov 24 base gives the same Python and the same packages on Debian 13.8 instead of 13.7, and no dev eval has run on it yet (D37, [docs/08](08-artifact.md)).
+- **No tool runs a pending patch inside a pod**, so under the D34 rule pending patches are read but not run ([docs/05](05-gates.md), "Pending patches").
+- **The controlled failure** is triggered by a switch only a test can set. No `apg run` takes part. The recovery is the existing D19 guard, not a new fix. The changed test has not run (D35, [docs/07](07-evidence.md)).
+- **Display:** zero-width characters and look-alike letters are not filtered (D33).
+- **Eviction:** a pod evicted for disk use ending a run as a harness error was not tested end to end ([docs/03](03-action-surface-map.md)).
+- **No review of these fixes:** no reviewer has looked at D33–D38. They were written and checked by the same Claude Code session that drafted this note.
