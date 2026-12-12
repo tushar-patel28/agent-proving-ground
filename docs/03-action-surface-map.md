@@ -71,6 +71,8 @@ The sed script check (`internal/policy/sed.go`) is an allowlist parser. It denie
 The agent's changes leave the sandbox only through the human gate (`internal/gate`, T2.4). No agent tool reaches it: the loop offers only `read_file`, `write_file` and `run_command`, and neither `internal/loop` nor `internal/policy` imports the gate (both are tested).
 1. After the verdict, while the pod is still alive, the harness kills leftover processes, copies `/workspace` out, and diffs it against the task's original repo. The diff leaves out `__pycache__` and `.pytest_cache`.
 2. It shows the approver the full diff, the check result and exit code, the exit reason, and the first 12 characters of the diff's SHA-256. Every binary or non-text file (a NUL byte, invalid UTF-8, or a symlink) gets a `WARNING:` line in the diff with its path and size, repeated after the diff. Its content is not in the patch (T2.5).
+   - **Since D33** (Dec 11, 2026, review finding #1), a file whose content holds a control character (ESC, CR, another C0 control except newline and tab, DEL, a C1 control, or a bidi control) is shown the same way. A file name or symlink target holding one is shown Go-quoted, with the content left out. The gate refuses a diff that still holds one (decision `error`). The full rule is in [docs/05](05-gates.md), "What the approver sees".
+   - **`apg show`** prints such characters in a trace as visible escapes (`\x1b`, `\r`, `\u202E`), so a trace cannot redraw the terminal either (`TestShowEscapesControlCharacters`, [cmd/apg/show_control_test.go](../cmd/apg/show_control_test.go)).
 3. The SHA-256 of the exact bytes shown is recorded. Before an approved patch is written, the diff is rebuilt from the pod. A different hash, or a failed rebuild, voids the approval, and nothing is exported.
 4. The outcomes:
    - **approve:** writes `out/<run_id>/approved.patch`
@@ -101,6 +103,7 @@ Real runs of task 001 with `claude-haiku-5-5`, Nov 13, 2026:
 
 Not checked:
 - Symlinks and file modes travel as notes or not at all: a symlink becomes one `Symlink …` line, and the executable bit is not in the patch.
+- Zero-width characters and look-alike letters (homoglyphs) are not filtered by D33 (docs/05).
 - A pod older than its one-hour deadline is gone, so a late approval fails the rebuild and is void.
 
 ## Deliberate failure cases and what the check cannot tell

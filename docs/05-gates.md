@@ -24,6 +24,12 @@ Code: [internal/gate/gate.go](../internal/gate/gate.go) (`Run`), called from `ru
 *Code inspection* ([internal/gate/gate.go](../internal/gate/gate.go), `show` and `Shown`):
 1. **The diff.** Before it is built, the harness kills every leftover process in the pod, copies `/workspace` out, and diffs it against the task's original `repo/`, leaving out `__pycache__` and `.pytest_cache`. The bytes printed are exactly the bytes that are hashed and would be exported.
 2. **WARNING lines.** Every binary or non-text file (a NUL byte, invalid UTF-8, or a symlink) gets a `WARNING:` line with its path and size. The lines are repeated after the diff so a long diff cannot hide them, and the file's content is not in the patch. *Fixture output:* `TestDiffWarnsAboutNonTextFiles`, `TestGateRepeatsWarnings` ([internal/gate/warnings_test.go](../internal/gate/warnings_test.go)).
+   - **Control characters never reach the terminal (D33, Dec 11, 2026, after review finding #1).** Until D33 a file was "text" if it had no NUL byte and was valid UTF-8, so ESC, CR and other control characters went to the approver's terminal raw. A file could then move the cursor, erase lines, or draw a fake `check: passed`. A file name with a newline could inject header lines. Now:
+     - **File content:** a file whose old or new content holds a control character is shown like a non-text file: `WARNING: file b/x.py has control characters, …; its content is not in this patch`. The characters that count are C0 controls other than newline and tab (ESC, CR, backspace, bell…), DEL, C1 controls (U+0080–U+009F) and bidi controls (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069).
+     - **File names and symlink targets:** if one holds such a character, or a newline or tab, it is shown Go-quoted, for example `"b/evil\nname.py"`, and the file's content is left out. The quoted form is what is shown, hashed and exported.
+     - **Backstop:** if a built diff still contains one (a bug in `Diff`), the gate shows nothing, writes nothing, and records decision `error`.
+     - The bytes printed are still exactly the bytes hashed.
+     - *Fixture output:* `TestDiffKeepsControlCharactersOut`, `TestGateNeverPrintsRawControls`, `TestGateRefusesDiffWithControls` ([internal/gate/control_test.go](../internal/gate/control_test.go)). Each failed on the code before D33 and passed after it (run by Claude Code on Dec 11, 2026; output not saved).
 3. **The check result** and its exit code, or "did not run".
 4. **The verdict and the exit reason.**
 5. **The first 12 hex characters of the diff's SHA-256.** The full hash is in the trace.
@@ -51,7 +57,7 @@ The trace records what was shown in `gate.shown`, for example `["diff", "check_r
 | `refused` | refuse | nothing | `TestRefuseExportsNothing` |
 | `deferred` | defer; or batch mode; or stdin not a terminal; or no valid answer in three tries or end of input | `pending.patch` and its hash, for later review; nothing applied | `TestDeferWritesPendingOnly`, `TestBatchModeAlwaysDefers`, `TestNonTerminalDefers`, `TestNoValidAnswerDefers` |
 | `skipped` | the diff is empty, or the run ended in a harness error | nothing | `TestEmptyDiffSkipsGate`, `TestGateSkippedOnError` |
-| `error` | the gate could not build the diff or write a file | nothing exported | `TestBuildErrorIsRecorded` |
+| `error` | the gate could not build the diff or write a file; or the diff still holds a control character (D33 backstop) | nothing exported | `TestBuildErrorIsRecorded`, `TestGateRefusesDiffWithControls` |
 
 In the 128 committed traces (*code inspection*, Dec 11, 2026), the decisions were: approved 2, refused 2, deferred 84, skipped 31, void 0, error 0. The 9 others are v0 traces from before the gate.
 
@@ -94,6 +100,9 @@ All four runs used `claude-haiku-5-5`. All four traces are schema v0, written be
 These two traces record `interactive: true`, the same as the human-answered ones. That is the pty limit above, seen in practice.
 
 ### Not checked
+
+- **Not filtered by D33:** zero-width characters (such as U+200B) and look-alike letters (homoglyphs, such as Cyrillic `а` for Latin `a`). They cannot move the cursor, but they can make two different names look the same.
+- **CRLF files:** a file with Windows line endings now shows as a WARNING line only, because CR counts as a control character. No task repo has a CR.
 
 - **Symlinks and file modes** travel as notes or not at all. A symlink becomes one line, and the executable bit is not in the patch ([docs/03](03-action-surface-map.md)).
 - **A late approval** fails the rebuild and is void. A pod older than its one-hour deadline (`activeDeadlineSeconds: 3600`, [internal/sandbox/kind.go](../internal/sandbox/kind.go)) is gone. Not tried in a real run.
