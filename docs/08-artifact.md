@@ -98,7 +98,7 @@ export ANTHROPIC_API_KEY=...   # your own key; set it in your shell, never in a 
 ```
 
 - **Expected:** one result line, `001  <PASS|FAIL>  steps=N  reason=<exit reason>  gate=<decision>  trace=traces/<run_id>.json`, and the trace file. Exit code 0 on PASS, 1 on FAIL, 2 on a usage or harness error (code inspection, `cmd/apg/main.go`).
-- **The gate:** in a terminal, the gate shows the diff and asks approve / refuse / defer. Approve writes `out/<run_id>/approved.patch`. If stdin is not a terminal (for example `< /dev/null`), it defers and exports nothing.
+- **The gate:** in a terminal, the gate shows the diff and asks approve / refuse / defer. Approve writes `out/<run_id>/approved.patch`. If stdin is not a terminal (for example `< /dev/null`), it defers: the diff is copied to `out/<run_id>/pending.patch` for later review and is not applied (D34).
 - **Evidence (model output, Nov 13, 2026; answered by Tushar in a real terminal):** `001  PASS  steps=4  reason=check_passed  gate=approved` ([`docs/03-action-surface-map.md`](03-action-surface-map.md), "The export path: the human gate"). Trace: [`evidence/traces/20261113T224740Z-a9a2c258.json`](../evidence/traces/20261113T224740Z-a9a2c258.json). Patch: [`evidence/patches/20261113T224740Z-a9a2c258.approved.patch`](../evidence/patches/20261113T224740Z-a9a2c258.approved.patch).
   - docs/03 quotes that line without its `trace=` field. The field has been in the result line since T1.3 (code inspection, `cmd/apg/main.go`).
   - That trace is schema v0, so `apg show` prints only its header. The run in step 8 is a later v1 trace of the same task.
@@ -143,6 +143,8 @@ gate
   shown     nothing
   exported  out/20261117T234541Z-dfbdcbda/pending.patch
 ```
+
+That trace is from Nov 17, 2026, so it has the reason text from before D34. A run today reads "eval mode: the gate always defers: the diff is copied to out/ for later review, not applied". The `exported` line shows the copy that was written.
 
 ### 9. Compare two sets of evals
 

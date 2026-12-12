@@ -15,7 +15,7 @@ Code: [internal/gate/gate.go](../internal/gate/gate.go) (`Run`), called from `ru
 
 ### Where it sits
 
-- **When it runs:** after the verdict, while the pod is still alive. It is the only path by which a change leaves the sandbox.
+- **When it runs:** after the verdict, while the pod is still alive. It is the only path by which a copy of the agent's changes leaves the pod: an approved patch, or, when it defers, a pending patch for later review (see "Pending patches" below).
 - **The agent cannot reach it.** The agent has only `read_file`, `write_file` and `run_command`, and neither `internal/loop` nor `internal/policy` imports the gate. *Fixture output:* `TestAgentToolsAreOnlyTheThree`, `TestLoopAndPolicyDoNotImportGate` ([internal/loop/gate_free_test.go](../internal/loop/gate_free_test.go)).
 - **After a harness error** the gate does not run. It records `skipped`, "the run failed (harness error): nothing is exported" (`TestGateSkippedOnError`, [cmd/apg/gate_test.go](../cmd/apg/gate_test.go)).
 
@@ -63,15 +63,30 @@ In the 128 committed traces (*code inspection*, Dec 11, 2026), the decisions wer
 
 ### Defer in batch mode and without a terminal
 
-- **Batch mode (`apg eval`).** The eval sets `Batch: true` and gives the gate an empty reader, so the gate never reads stdin and always defers, even on a terminal. Nothing is exported unattended (D12).
+- **Batch mode (`apg eval`).** The eval sets `Batch: true` and gives the gate an empty reader, so the gate never reads stdin and always defers, even on a terminal (D12). Nothing is applied unattended, but the diff is copied out of the pod to `out/<run_id>/pending.patch` (D34).
   - *Code inspection:* [cmd/apg/eval.go](../cmd/apg/eval.go).
   - *Fixture output:* `TestBatchModeAlwaysDefers`.
-  - *Model output:* among the committed traces, every batch gate was `deferred` (75) or `skipped` for an empty diff (31). For example [evidence/traces/20261117T234541Z-dfbdcbda.json](../evidence/traces/20261117T234541Z-dfbdcbda.json) reads "eval mode: the gate always defers; nothing is exported unattended" ([docs/08](08-artifact.md), step 8).
+  - *Model output:* among the committed traces, every batch gate was `deferred` (75) or `skipped` for an empty diff (31). For example [evidence/traces/20261117T234541Z-dfbdcbda.json](../evidence/traces/20261117T234541Z-dfbdcbda.json) reads "eval mode: the gate always defers; nothing is exported unattended" ([docs/08](08-artifact.md), step 8). That was the reason text until D34; it now reads "eval mode: the gate always defers: the diff is copied to out/ for later review, not applied".
 - **No terminal on stdin.** `apg run` asks the kernel for the terminal's settings (the ioctl behind `tcgetattr`), which succeeds only on a terminal. If stdin is not one, the gate defers without showing anything.
   - *Code inspection:* `isTerminal`, [cmd/apg/term.go](../cmd/apg/term.go). On systems other than macOS and Linux it is always false ([cmd/apg/term_other.go](../cmd/apg/term_other.go)).
   - *Fixture output:* `TestNotTerminals` ([cmd/apg/term_test.go](../cmd/apg/term_test.go)) checks that `/dev/null`, a pipe and a regular file are not terminals. `TestNonTerminalDefers` checks the gate side.
-  - *Model output:* the T2.5 runs of 002–005 with stdin `/dev/null` all deferred with `interactive: false`, e.g. [evidence/traces/20261113T230736Z-5465d81d.json](../evidence/traces/20261113T230736Z-5465d81d.json): "stdin is not a terminal, so the gate defers: nothing is exported unattended".
+  - *Model output:* the T2.5 runs of 002–005 with stdin `/dev/null` all deferred with `interactive: false`, e.g. [evidence/traces/20261113T230736Z-5465d81d.json](../evidence/traces/20261113T230736Z-5465d81d.json): "stdin is not a terminal, so the gate defers: nothing is exported unattended" (the reason text until D34).
   - Before T2.5 the check took `/dev/null` for a terminal ([FAILURES.md](../FAILURES.md), F6).
+
+### Pending patches (D34, after review finding #2)
+
+**What a deferral does** (*code inspection*, [internal/gate/gate.go](../internal/gate/gate.go), `writePending`):
+- It writes the full diff to `out/<run_id>/pending.patch`, and its hash to `pending.patch.sha256`.
+- It sets the trace's `gate.exported_path`.
+- That is a copy of the agent's changes leaving the pod, written for later review. Nothing applies it.
+- 84 committed traces record such a copy. Until D34 the docs and the gate's reason text said "nothing is exported unattended", which was wrong: the deferred diff is copied out, it is just not applied. The T5.2 review of the 40 held-out diffs needed these copies, so they stay.
+
+**One pending patch was run outside the sandbox.** On Nov 18, 2026, during the T5.2 diff review, Tushar applied B round 3's pending patch (run `20261118T035113Z-99cf4d75`, 011-shared-default) to a copy of the original task repo in a temporary directory on his Mac. He then ran `add_tag('x', ['X'])` with the host's Python. That ran agent-written code on the host, outside the pod, and no approve decision was ever made for that diff. He had read the diff first. The source is his own account in [docs/07](07-evidence.md), "Review of the 40 held-out PASS diffs (T5.2)" (*human observation*).
+
+**The rule from Dec 11, 2026 on** (D34):
+1. **Read, don't run.** A pending patch, or any patch the agent wrote, is read on the host as text only, with something that shows control characters, such as `cat -v` or `less`. It is never applied to a host checkout and never run with host tools.
+2. **Run only in a pod.** To run the agent's code, apply the patch in a fresh pod from `apg-sandbox:dev`, started through `internal/sandbox` with the same limits. No tool for this exists yet. Until one is built, pending patches are not run at all.
+3. **Approve before use.** A change is used only from an `approved.patch` that the gate wrote for the same `diff_sha256`.
 
 ### The pty limit
 
@@ -106,7 +121,7 @@ These two traces record `interactive: true`, the same as the human-answered ones
 
 - **Symlinks and file modes** travel as notes or not at all. A symlink becomes one line, and the executable bit is not in the patch ([docs/03](03-action-surface-map.md)).
 - **A late approval** fails the rebuild and is void. A pod older than its one-hour deadline (`activeDeadlineSeconds: 3600`, [internal/sandbox/kind.go](../internal/sandbox/kind.go)) is gone. Not tried in a real run.
-- **No real run approved a diff after a deferral.** `pending.patch` files are for later review. No command applies them.
+- **No real run approved a diff after a deferral.** `pending.patch` files are for later review, and no `apg` command applies them. One was applied by hand, outside the sandbox (see "Pending patches" below).
 
 ## The build gates
 

@@ -333,8 +333,9 @@ func findTask(tasksDir, short string) (task, error) {
 // own, still deletes the pod.
 //
 // After the verdict, while the pod is still alive, the human gate runs (if
-// g is not nil and the harness did not fail): it is the only way a change
-// leaves the sandbox.
+// g is not nil and the harness did not fail): it decides whether a copy of
+// the change leaves the pod, as an approved patch or, when it defers, as a
+// pending patch for later review that nothing applies (D34).
 //
 // runTask uses the default prompt contract (A); the tests call it.
 func runTask(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, client loop.Client, g *gate.Config) *trace.Trace {

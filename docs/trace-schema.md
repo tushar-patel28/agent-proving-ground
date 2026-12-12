@@ -192,4 +192,4 @@ Written by the human gate (`internal/gate`, T2.4).
 | `diff_bytes` | int | yes | Length of that diff. |
 | `recheck_sha256` | string | no | After an approval: the SHA-256 of the diff rebuilt from the pod. It must equal `diff_sha256`, or the approval is void. |
 | `decided_at` | string (RFC 3339) | yes | When the decision was made. |
-| `exported_path` | string | no | `out/<run_id>/approved.patch` or `pending.patch`; omitted when nothing left the sandbox. |
+| `exported_path` | string | no | `out/<run_id>/approved.patch`, or `out/<run_id>/pending.patch`: a copy of the diff written for later review, never applied (D34). Omitted when no patch was written. |

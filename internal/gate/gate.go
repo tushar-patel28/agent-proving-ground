@@ -1,5 +1,8 @@
-// Package gate is the human gate (PLAN.md T2.4): the only way a change
-// leaves the sandbox. After the run's verdict, while the pod is still
+// Package gate is the human gate (PLAN.md T2.4): it decides what of the
+// agent's changes is written outside the pod. Two kinds of copy can leave:
+// an approved patch, and, when the gate defers, a pending patch written to
+// out/ for later review, which nothing applies (D34). After the run's
+// verdict, while the pod is still
 // alive, the harness builds a diff of /workspace against the task's
 // original repo and shows it to a person, who answers approve, refuse, or
 // defer.
@@ -10,8 +13,9 @@
 // is void and nothing is exported.
 //
 // Without a terminal on stdin, or in eval (batch) mode, the gate always
-// defers: nothing is exported unattended. The agent has no tool that
-// reaches this package.
+// defers: the diff is copied to out/<run_id>/pending.patch for later
+// review and is not applied. The agent has no tool that reaches this
+// package.
 package gate
 
 import (
@@ -110,9 +114,10 @@ func Run(ctx context.Context, cfg Config, runID string, sum Summary, build Build
 			return done(DecisionError, err.Error())
 		}
 		g.ExportedPath = path
-		reason := "stdin is not a terminal, so the gate defers: nothing is exported unattended"
+		// D34: the reason says what happens: a copy is written, not applied.
+		reason := "stdin is not a terminal, so the gate defers: the diff is copied to out/ for later review, not applied"
 		if cfg.Batch {
-			reason = "eval mode: the gate always defers; nothing is exported unattended"
+			reason = "eval mode: the gate always defers: the diff is copied to out/ for later review, not applied"
 		}
 		return done(DecisionDeferred, reason)
 	}

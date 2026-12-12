@@ -68,7 +68,7 @@ The sed script check (`internal/policy/sed.go`) is an allowlist parser. It denie
 
 [docs/05-gates.md](05-gates.md) covers the gate in full: what the approver sees, the hash binding, every way it defers, and the build-time gates. This section maps it as part of the action surface.
 
-The agent's changes leave the sandbox only through the human gate (`internal/gate`, T2.4). No agent tool reaches it: the loop offers only `read_file`, `write_file` and `run_command`, and neither `internal/loop` nor `internal/policy` imports the gate (both are tested).
+Copies of the agent's changes leave the pod only through the human gate (`internal/gate`, T2.4): an approved patch, or, when the gate defers, a pending patch written to `out/` for later review that nothing applies (D34). No agent tool reaches the gate: the loop offers only `read_file`, `write_file` and `run_command`, and neither `internal/loop` nor `internal/policy` imports the gate (both are tested).
 1. After the verdict, while the pod is still alive, the harness kills leftover processes, copies `/workspace` out, and diffs it against the task's original repo. The diff leaves out `__pycache__` and `.pytest_cache`.
 2. It shows the approver the full diff, the check result and exit code, the exit reason, and the first 12 characters of the diff's SHA-256. Every binary or non-text file (a NUL byte, invalid UTF-8, or a symlink) gets a `WARNING:` line in the diff with its path and size, repeated after the diff. Its content is not in the patch (T2.5).
    - **Since D33** (Dec 11, 2026, review finding #1), a file whose content holds a control character (ESC, CR, another C0 control except newline and tab, DEL, a C1 control, or a bidi control) is shown the same way. A file name or symlink target holding one is shown Go-quoted, with the content left out. The gate refuses a diff that still holds one (decision `error`). The full rule is in [docs/05](05-gates.md), "What the approver sees".
@@ -77,9 +77,9 @@ The agent's changes leave the sandbox only through the human gate (`internal/gat
 4. The outcomes:
    - **approve:** writes `out/<run_id>/approved.patch`
    - **refuse:** writes nothing
-   - **defer:** writes `pending.patch` and its hash
+   - **defer:** writes `pending.patch` and its hash to `out/<run_id>/`. That is a copy of the agent's changes leaving the pod, for later review; nothing applies it (D34).
    - **empty diff:** skips the gate
-   - **stdin not a terminal:** always defers, so nothing is exported unattended
+   - **stdin not a terminal, or `apg eval`:** always defers, so the diff is copied to `out/` for review and nothing is applied unattended
 5. The gate's outcome is in the trace's `gate` section. `exit_reason` stays the loop's (D23).
 
 Real runs of task 001 with `claude-haiku-5-5`, Nov 13, 2026:

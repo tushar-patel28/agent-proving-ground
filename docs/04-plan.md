@@ -156,7 +156,7 @@ In the 128 committed traces: approved 2, refused 2, deferred 84, skipped 31, voi
 
 ### How `apg eval` differs ([cmd/apg/eval.go](../cmd/apg/eval.go))
 
-- **Batch defer.** The gate config sets `Batch: true` and never reads stdin, so every run with a diff defers and nothing is exported unattended. *Fixture output:* `TestBatchModeAlwaysDefers` ([internal/gate/warnings_test.go](../internal/gate/warnings_test.go)), `TestEvalEndToEnd` ([cmd/apg/eval_test.go](../cmd/apg/eval_test.go)). *Model output:* every eval trace with a diff reads `deferred (batch)`.
+- **Batch defer.** The gate config sets `Batch: true` and never reads stdin, so every run with a diff defers: its diff is copied to `out/<run_id>/pending.patch` for later review, and nothing is applied (D34). *Fixture output:* `TestBatchModeAlwaysDefers` ([internal/gate/warnings_test.go](../internal/gate/warnings_test.go)), `TestEvalEndToEnd` ([cmd/apg/eval_test.go](../cmd/apg/eval_test.go)). *Model output:* every eval trace with a diff reads `deferred (batch)`.
 - **Held-out refusal.** `--set held-out` is refused without `--held-out-ok` (`TestEvalHeldOutGuard`).
 - **Interrupted evals.** Ctrl-C stops before the next run, and the log entry records `complete: false`.
 - **Exit code.** `apg eval` exits 1 if any row is UNEXPECTED, any run is a harness error, or the eval was interrupted (*code inspection*).
