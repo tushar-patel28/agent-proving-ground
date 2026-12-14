@@ -15,8 +15,8 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 ## Current status
 
 - **Phase:** 7 — Ship readiness
-- **Next task:** T7.2
-- **Last updated:** Dec 12, 2026
+- **Next task:** T7.3
+- **Last updated:** Dec 13, 2026
 
 ---
 
@@ -386,7 +386,11 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
    - **Full suite on cluster "apg":** all 10 packages ok, isolation tests included, podPidsLimit 256 (evidence/build/20261212-full-suite-apg.txt).
    - **Docs:** README rewritten for a stranger; docs/08 has the quick path and D39.
    - **Untested until T7.2:** the interactive gate through demo.sh (every demo run so far had a non-terminal stdin, so the gate deferred). Also checked by code inspection only: the podPidsLimit refusal, failed `docker build`/`kind create`/`kind load`, apg exit 2, and `--rebuild`.
-2. **T7.2 Fresh-clone test:** clone into a new folder, follow only the README. Record the fresh-clone result in docs/08-artifact.md.
+2. **T7.2 Fresh-clone test** ✅ Done Dec 13: clone into a new folder, follow only the README. Record the fresh-clone result in docs/08-artifact.md.
+   - **Run (Tushar, Dec 13, 2026):** cloned `6dffcf8` into ~/Desktop/apg-fresh and followed the T7.1 README. He deleted cluster "apg" and image `apg-sandbox:dev` first. demo.sh created the cluster fresh and rebuilt the image from the build cache. Already present: the tools, the build cache, the pinned base and kind node images, the Go module cache. So the slow download path was not exercised.
+   - **Result:** `001  PASS  steps=5  reason=check_passed  gate=approved  trace=traces/20261214T034743Z-8be0a34b.json`, est. $0.00098. The first interactive gate through demo.sh: Tushar answered `approve`, and `approved.patch` was written. `apg show` and `go test ./...` (all 10 packages ok) ran in the clone. Session: evidence/fresh-clone/20261213-t72-session.txt; trace and patch copied to evidence/traces/ and evidence/patches/.
+   - **Image ID:** it changed (`5d65b2950779…` to `2d6eb070ea78…`) because the image was deleted and rebuilt; the index digest includes a new provenance attestation. The platform manifest and config (`7edc485a6f1c…`) are the same as the Dec 11 build, and the contents were checked (docs/08, step 2).
+   - **README:** the T7.1 README failed a first-time reader, so it was rewritten for outsiders, with the course material in a last section, "For graders and reviewers".
 3. **T7.3 Stranger run:** someone who did not help runs it. Write `STRANGER-RUN.md`.
 4. **T7.4 Demo:** 5 minutes or less, showing the loop, tools, and gate. Record its filename and SHA-256. Keep the MP4 out of GitHub.
 5. **T7.5 Sign-off and driver's seat:** what you checked, how, real "Not checked" entries, what you are not claiming. A driver's-seat table: what Claude Code did, what you did, and why.

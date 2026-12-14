@@ -1,7 +1,7 @@
 # 08 — Artifact
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Dec 9, 2026; updated Dec 11 and Dec 12, 2026 (T7.1: demo.sh, D39)
+Date: Dec 9, 2026; updated Dec 11, Dec 12 (T7.1: demo.sh, D39) and Dec 13, 2026 (T7.2: fresh clone)
 
 This doc says what the working system is and how to run it, command by command. Each result carries one of four labels:
 - **model output:** a real run with `claude-haiku-5-5`, on the date given
@@ -41,7 +41,7 @@ This doc says what the working system is and how to run it, command by command. 
 | kubectl | client v1.37.2 | `kubectl version --client` | `apg` drives every pod through it (`os/exec`) |
 | git | 2.52.0 | `git --version` | Clone; the eval log records the commit |
 | Anthropic Go SDK | `github.com/anthropics/anthropic-sdk-go/v2` v2.4.0 | from [`go.mod`](../go.mod) | Model calls; the only dependency |
-| Sandbox image `apg-sandbox:dev` | Python 3.12.16, pytest 9.2.0, uid 1000. Rebuilt Dec 11, 2026 from a pinned base (D37): ID `sha256:5d65b2950779…` | `docker run --rm apg-sandbox:dev sh -c 'python --version; python -m pytest --version; id'` | Runs the task and its check in the pod |
+| Sandbox image `apg-sandbox:dev` | Python 3.12.16, pytest 9.2.0, uid 1000. Rebuilt Dec 11, 2026 from a pinned base (D37), ID `sha256:5d65b2950779…`. Deleted and rebuilt from the build cache on Dec 13, 2026 (T7.2): ID `sha256:2d6eb070ea78…`, with the same config digest `sha256:7edc485a6f1c…` and the same contents (step 2, "Rebuilt on Dec 13") | `docker run --rm apg-sandbox:dev sh -c 'python --version; python -m pytest --version; id'` | Runs the task and its check in the pod |
 
 Not needed to run `apg`: Claude Code (2.1.341 on Dec 9, 2026), the build agent that wrote the code, and a host Python. The tasks run in the image's Python, not the host's.
 
@@ -99,7 +99,30 @@ The model is fixed in code as `claude-haiku-5-5` ([`cmd/apg/main.go`](../cmd/apg
   - a failed `docker build`, `kind create cluster` or `kind load`
   - `apg` exiting 2
   - `--rebuild`
-  - the interactive gate through demo.sh
+- **The interactive gate through demo.sh** ran on Dec 13, 2026 in T7.2 ("Fresh clone (T7.2)" below).
+
+## Fresh clone (T7.2)
+
+**Labels:** *model output* (one real run of task 001), *human observation* (Tushar answered the gate), *fixture output* (build, cluster, `apg show`, `go test`). Run by Tushar on Dec 13, 2026, on his Mac (macOS arm64). His full terminal session, saved by `script`, is [`evidence/fresh-clone/20261213-t72-session.txt`](../evidence/fresh-clone/20261213-t72-session.txt) (label and checks: [`evidence/fresh-clone/README.md`](../evidence/fresh-clone/README.md)).
+
+- **Clone:** `git clone https://github.com/tushar-patel28/agent-proving-ground.git ~/Desktop/apg-fresh`, at `6dffcf8`, the pushed T7.1 commit. He followed only the README of that commit (the T7.1 README).
+- **Removed first:** Tushar deleted cluster "apg" and image `apg-sandbox:dev` before the run (his account).
+- **Already present** (his account; the session agrees where it shows them):
+  - the tools: the same versions as in "Toolchain"
+  - Docker's build cache: every build step printed `CACHED`
+  - the pinned `python:3.12-slim` base image and the `kindest/node:v1.37.0` node image
+  - the Go module cache
+- **What demo.sh did:**
+  - it rebuilt the image ("not found; building it") from the cache in 0.7 s, with the same config as the Dec 11 build (step 2, "Rebuilt on Dec 13")
+  - it created cluster "apg" fresh ("cluster apg not found; creating it from sandbox/kind.yaml"); the node read `podPidsLimit: 256`
+  - it loaded the image and ran `./bin/apg run 001` on a terminal
+- **The gate:** it showed the diff (`//` to `/` in `calc/ops.py`), `check: passed (exit code 0)`, verdict PASS, and `diff sha256: cbdbe61d2d21`. Tushar typed `approve`. The trace records `interactive: true`, `decision: approved`, and a recheck hash equal to the hash shown.
+- **Result:** `001  PASS  steps=5  reason=check_passed  gate=approved  trace=traces/20261214T034743Z-8be0a34b.json`, apg exit code 0. Budget used: 5/10 steps, 7,660 tokens, est. $0.00098, 35.4 s for the run.
+- **`./bin/apg show 20261214T034743Z-8be0a34b`:** printed the five steps (`find`, three `read_file`s, one `write_file`), each allowed by the policy, with 0 denied calls. The check run after step 5 passed, and the gate section read `approved (interactive)`, with the recheck matching the diff shown.
+- **Approved patch:** `ls out/20261214T034743Z-8be0a34b` listed `approved.patch`. It is the 193-byte diff that was shown, and its SHA-256 equals the gate's `diff_sha256`. Copy: [`evidence/patches/20261214T034743Z-8be0a34b.approved.patch`](../evidence/patches/20261214T034743Z-8be0a34b.approved.patch). Trace: [`evidence/traces/20261214T034743Z-8be0a34b.json`](../evidence/traces/20261214T034743Z-8be0a34b.json).
+- **`go test ./...`** in the clone: `ok` for all 10 packages (`cmd/apg` 38.4 s, `internal/sandbox` 81.2 s).
+- **What it did not test:** the slow first-run path. The cluster was created fresh, but the image was rebuilt from the cache, and the base and node images were not downloaded.
+- **What changed because of it:** Tushar's judgment after T7.2 was that the T7.1 README failed a first-time reader. So the README was rewritten for outsiders on Dec 13, 2026: plain language, the setup steps, an annotated real run (this one), clean-up, and troubleshooting. The course-facing material moved to its last section, "For graders and reviewers".
 
 ## Commands, in order
 
@@ -133,6 +156,19 @@ docker build -t apg-sandbox:dev sandbox/
   - the same Python 3.12.16, the same `pip freeze --all` (including pip 25.0.1), uid 1000, `PYTHONDONTWRITEBYTECODE=1`, workdir `/workspace` and GNU sed 4.9
   - Debian 13.7 then, 13.8 now
   - The full suite passed on the new image (below). A dev eval on it has not been run yet.
+- **Rebuilt on Dec 13, 2026 (T7.2)** (*fixture output*). Before T7.2, Tushar deleted `apg-sandbox:dev` (and cluster "apg"), so `demo.sh` in the fresh clone rebuilt it. Every build step was `CACHED`. The image ID that `docker image inspect --format '{{.Id}}'` prints changed from `sha256:5d65b2950779…` to `sha256:2d6eb070ea78…`. The image itself did not change:
+  - **Why the ID changed.** With Docker Desktop's containerd image store, that ID is the digest of the image index (manifest list). The index also points to a build-provenance attestation, which records the build run, so every build gets a new index digest. `docker buildx history logs` for the Dec 11 build (`ss881yfbhfofu5lifjcp7zsqe`) and the Dec 13 build (`bz8l1irbxd7jn5vjwdrd91ms2`) show:
+
+    | | Dec 11, 2026 (D37) | Dec 13, 2026 (T7.2) |
+    |---|---|---|
+    | platform manifest (linux/arm64) | `sha256:f955fae4b8ae…` | `sha256:f955fae4b8ae…` |
+    | image config | `sha256:7edc485a6f1c…` | `sha256:7edc485a6f1c…` |
+    | attestation manifest | `sha256:1bdead83e37a…` | `sha256:2a49a7f3e472…` |
+    | index (the printed ID) | `sha256:5d65b2950779…` | `sha256:2d6eb070ea78…` |
+    | base image | `python:3.12-slim@sha256:5b5fe805d367…` | the same |
+
+    The manifest names the config and every layer by digest, so the same manifest means the same config and layers. The config still records `created 2026-12-12T04:00:37Z`, the Dec 11 build.
+  - **Contents, checked in the Dec 13 image** (`docker run --rm --network none apg-sandbox:dev …`, Dec 13, 2026): Python 3.12.16; pytest 9.2.0; `pip freeze --all` = `iniconfig==2.3.1`, `packaging==26.3`, `pip==25.0.1`, `pluggy==1.7.0`, `Pygments==2.21.0`, `pytest==9.2.0`; `uid=1000(apg)`; `PYTHONDONTWRITEBYTECODE=1`; workdir `/workspace`; GNU sed 4.9; Debian 13.8. All match the D37 record above.
 - **Evidence:** built in T1.1, Nov 11, 2026 ([`PLAN.md`](../PLAN.md), T1.1). **Fixture output, Dec 9, 2026:** `docker image inspect apg-sandbox:dev` shows created `2026-11-12T03:54:15Z` (Nov 11, 22:54 ET) and ID `sha256:563da4cf9a41…`. Inside the image it printed Python 3.12.16, pytest 9.2.0, and `uid=1000(apg)`. The image was not rebuilt on Dec 9.
 
 ### 3. Create the kind cluster
@@ -272,11 +308,11 @@ go test ./...
 
 ## What does not run, or was not tested
 
-**Label: not run**, as of Dec 9, 2026; updated Dec 12, 2026 (T7.1).
+**Label: not run**, as of Dec 9, 2026; updated Dec 12, 2026 (T7.1) and Dec 13, 2026 (T7.2).
 
-- **Fresh clone:** these steps have not been run from a fresh clone. Every run so far was in Tushar's working copy, with a cluster and image already in place. T7.2 will clone into a new folder, follow only the README, and record the result here.
-- **demo.sh:** it ran on Dec 12, 2026, only on Tushar's Mac and only with a non-terminal stdin, so its interactive gate was not exercised. The paths listed under "Code inspection only" in the quick path were not run.
+- **The slow first-run path:** T7.2 ran from a fresh clone, but the Mac already had the tools, Docker's build cache, the pinned base and kind node images, and the Go module cache. Downloading those on a clean machine has not been run or timed.
+- **demo.sh:** it ran only on Tushar's Mac: on Dec 12, 2026 with a non-terminal stdin, and on Dec 13, 2026 (T7.2) on a terminal, with the gate answered. The paths still listed under "Code inspection only" in the quick path were not run.
 - **One machine:** tested only on Tushar's Mac (macOS 27.2.1, arm64, Docker Desktop). Not on Linux, Intel, Windows, or a second Mac. On systems other than macOS and Linux, `isTerminal` is always false, so the gate always defers (code inspection, `cmd/apg/term_other.go`; [`docs/03-action-surface-map.md`](03-action-surface-map.md)).
 - **No model run on Dec 9:** the most recent model runs are the T5.1 held-out evals of Nov 17, 2026 ([`docs/07-evidence.md`](07-evidence.md)). This doc made no model calls.
 - **Image and cluster not rebuilt on Dec 9:** steps 2–4 were checked against the existing image (Nov 11) and cluster (Nov 17), not run again.
-- **README:** rewritten for T7.1 on Dec 12, 2026. No one has yet followed it from a fresh clone (T7.2) or as a stranger (T7.3).
+- **README:** T7.2 followed the T7.1 README. The README was then rewritten for first-time readers on Dec 13, 2026. No one has followed the rewritten README from a fresh clone, or as a stranger (T7.3).
