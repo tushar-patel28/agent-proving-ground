@@ -289,6 +289,7 @@ INFO7375 final project, Fall 2026, by Tushar Patel. The rest of this section use
 | **Stop condition** | [`internal/stop/stop.go`](internal/stop/stop.go): after any step that changes `/workspace`, the hidden check runs, and a pass stops the run. Budgets are in [`internal/budget/budget.go`](internal/budget/budget.go). |
 | **Human gate** | [`internal/gate/gate.go`](internal/gate/gate.go): it shows the diff and the check result, asks approve / refuse / defer, and binds the answer to the diff's SHA-256 |
 | **Verdict** | each task's hidden `check.sh`, for example [`tasks/001-fix-function/check.sh`](tasks/001-fix-function/check.sh), run by the harness. The model's word is never the verdict. |
+| **Sign-off and driver's seat** | [docs/sign-off.md](docs/sign-off.md): what Tushar checked and how, what was not checked, what is not claimed, and who did what |
 
 The full table is in [docs/08-artifact.md, "Where each required part lives"](docs/08-artifact.md#where-each-required-part-lives). Every manual command, with its expected output, is in [docs/08, "Commands, in order"](docs/08-artifact.md#commands-in-order).
 
@@ -337,6 +338,7 @@ Each change has a row in the [PLAN.md decision log](PLAN.md#decision-log).
 | [FAILURES.md](FAILURES.md) | Failures found in review and during the build |
 | [SOURCES.md](SOURCES.md) | Tools, models and sources used |
 | [FRICTIONAL.md](FRICTIONAL.md) | The author's own log of friction during the build |
+| [docs/sign-off.md](docs/sign-off.md) | The sign-off (what was checked, not checked, and not claimed) and the driver's-seat table |
 
 Other references: [docs/trace-schema.md](docs/trace-schema.md) (every trace field), [tasks/README.md](tasks/README.md) (the 16 tasks), and [PLAN.md](PLAN.md) (the build plan and decision log).
 

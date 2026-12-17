@@ -16,7 +16,7 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 
 - **Phase:** 7 — Ship readiness
 - **Next task:** T7.3
-- **Last updated:** Dec 13, 2026
+- **Last updated:** Dec 16, 2026
 
 ---
 
@@ -393,7 +393,9 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
    - **README:** the T7.1 README failed a first-time reader, so it was rewritten for outsiders, with the course material in a last section, "For graders and reviewers".
 3. **T7.3 Stranger run:** someone who did not help runs it. Write `STRANGER-RUN.md`.
 4. **T7.4 Demo:** 5 minutes or less, showing the loop, tools, and gate. Record its filename and SHA-256. Keep the MP4 out of GitHub.
-5. **T7.5 Sign-off and driver's seat:** what you checked, how, real "Not checked" entries, what you are not claiming. A driver's-seat table: what Claude Code did, what you did, and why.
+5. **T7.5 Sign-off and driver's seat** ✅ Done Dec 16: what you checked, how, real "Not checked" entries, what you are not claiming. A driver's-seat table: what Claude Code did, what you did, and why.
+   - **File:** [docs/sign-off.md](docs/sign-off.md), linked from the README's "Where each required part lives" and "Packet index". Drafted by Claude Code from the repo's evidence; the decision and the "why" column are Tushar's own words. Signed by Tushar, Dec 16, 2026.
+   - **Stale lines fixed first** in `bad4aa5`: the D35 test run (docs/07, the T6.1 tick), the latest full-suite run (docs/04), the Gap Account label (docs/09).
 6. **T7.6 Link check:** open every link between the ten docs and confirm each says what the link claims.
 - 🔎 **Research:** GitHub Actions for `go vet` and `go test` (optional, good for the resume), and a terminal recording tool.
 
