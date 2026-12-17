@@ -419,7 +419,7 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | STRANGER-RUN.md | Not yet (T7.3) |
 | The recording, with its link, filename and SHA-256 (MP4 not in GitHub) | Not yet (T7.4) |
 | SOURCES.md (what was used, what Tushar wrote, what Claude contributed, third-party licenses) | [SOURCES.md](SOURCES.md): ["Tools used"](SOURCES.md#tools-used), ["Runtime pieces"](SOURCES.md#runtime-pieces) and ["Models"](SOURCES.md#models), with licenses checked Dec 17, 2026; ["What Tushar wrote or did"](SOURCES.md#what-tushar-wrote-or-did); ["What Claude contributed"](SOURCES.md#what-claude-contributed); ["Course sources"](SOURCES.md#course-sources) |
-| FRICTIONAL.md | [FRICTIONAL.md](FRICTIONAL.md): header only; entries Not yet (T8.1) |
+| FRICTIONAL.md | [FRICTIONAL.md](FRICTIONAL.md): written by Tushar, committed in [`b0e549d`](https://github.com/tushar-patel28/agent-proving-ground/commit/b0e549d) |
 
 The full table is in [docs/08-artifact.md, "Where each required part lives"](docs/08-artifact.md#where-each-required-part-lives). Every manual command, with its expected output, is in [docs/08, "Commands, in order"](docs/08-artifact.md#commands-in-order).
 

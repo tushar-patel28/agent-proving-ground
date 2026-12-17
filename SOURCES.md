@@ -84,7 +84,7 @@ Only what the repo records as his. Each item links its source.
 - **The sign-off decision and the "Why that part stays Tushar's" column** ([docs/sign-off.md](docs/sign-off.md#decision)).
 - **The T7.2 fresh-clone run** and its terminal session ([evidence/fresh-clone/](evidence/fresh-clone/README.md)).
 - **The pitch film and its brief:** see the film's own `SOURCES.md` in the course repo (`fall-2026/tushar-p/final-project-film/SOURCES.md`).
-- **FRICTIONAL.md:** to be written by Tushar (T8.1).
+- **FRICTIONAL.md:** written by Tushar, committed in [`b0e549d`](https://github.com/tushar-patel28/agent-proving-ground/commit/b0e549d) (T8.1).
 
 ## What Claude contributed
 
