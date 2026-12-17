@@ -14,7 +14,7 @@ Each claim carries one of the labels used in [docs/07](07-evidence.md) and [docs
 - **model output:** a real run with `claude-haiku-5-5`
 - **human observation:** Tushar saw it himself
 
-Tests named here are in the repo and pass in `go test ./...`. The last full run on record was Dec 9, 2026, at `ae5f017` ([docs/08](08-artifact.md), "Full test suite"). Tests that use a fake client or fake sandbox are *fixture output*. They show the code path, not a real run. Where a path was never seen in a real run, the doc says so.
+Tests named here are in the repo and pass in `go test ./...`. The latest saved full run is from Dec 12, 2026, on cluster "apg", at `1aa1380` plus the then-uncommitted T7.1 changes: `ok` for all 10 packages ([evidence/build/20261212-full-suite-apg.txt](../evidence/build/20261212-full-suite-apg.txt); [docs/08](08-artifact.md), "Full test suite"). Tests that use a fake client or fake sandbox are *fixture output*. They show the code path, not a real run. Where a path was never seen in a real run, the doc says so.
 
 ## Scope
 
