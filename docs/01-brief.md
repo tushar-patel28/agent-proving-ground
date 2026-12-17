@@ -19,6 +19,8 @@ Tools that cover one piece already exist (E2B for sandboxes, Langfuse for traces
 
 Tushar Patel, as the INFO7375 final project. Tushar owns the task contracts and checks, the policy, stop and gate rules and their tests, the dev/held-out split, the premortem choice, FRICTIONAL.md, and sign-off. Claude Code builds the code and drafts the packet docs for Tushar's review (D14, D17).
 
+What the system must never do, and how each rule is enforced, tested and shown in a run, is in [docs/03, "What it must never do"](03-action-surface-map.md#what-it-must-never-do).
+
 ## Who is affected
 
 - **Tushar:** builds, runs, and answers for every claim.

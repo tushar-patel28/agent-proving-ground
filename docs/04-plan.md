@@ -186,6 +186,28 @@ What happens then:
 
 A usage error or a bad contract exits 2 before any pod starts, and writes no trace (`run`, [cmd/apg/main.go](../cmd/apg/main.go)). If the trace cannot be written, the result line says `trace=<not written>`.
 
+## State
+
+*Label: code inspection* of the current `main`.
+
+**Within one run**
+- **The pod's `/workspace`:** the task's `repo/` is copied into a new pod at setup, and the agent's edits live there until the pod is deleted. `setup` in [cmd/apg/main.go](../cmd/apg/main.go); the pod in [internal/sandbox/kind.go](../internal/sandbox/kind.go).
+- **The workspace fingerprint:** the SHA-256 fingerprint of `/workspace` after the last step or check (`Checker.last`). `Baseline` sets it after setup, and `AfterStep` compares against it to decide whether the check runs. In [internal/stop/stop.go](../internal/stop/stop.go).
+- **The message history:** `messages` in `loop.Run` holds the whole conversation: the task message, then each model reply and tool result. Each request resends all of it. In [internal/loop/loop.go](../internal/loop/loop.go).
+- **The budget counters:** `budget.Used` (steps, input and output tokens, estimated cost, denied calls), checked against `Limits` before every model call. In [internal/budget/budget.go](../internal/budget/budget.go), updated in `loop.Run`.
+- **The trace:** built in memory during the run, with commands appended as they run (`rec` in `runTask`). It is written once at the end by `trace.Write`. In [cmd/apg/main.go](../cmd/apg/main.go) and [internal/trace/trace.go](../internal/trace/trace.go).
+- **The gate's diff hash:** `gate.diff_sha256`, the SHA-256 of the exact diff bytes shown. On approve, the diff is rebuilt and its hash must match before anything is written. In [internal/gate/gate.go](../internal/gate/gate.go).
+
+**What persists after a run**
+- **The trace:** `traces/<run_id>.json`, gitignored. The ones cited in the docs are copied to `evidence/traces/`. Written by `trace.Write` ([internal/trace/trace.go](../internal/trace/trace.go)) to the `--traces` directory ([cmd/apg/main.go](../cmd/apg/main.go)).
+- **The eval log:** `apg eval` appends one line to `results/eval-log.jsonl` and regenerates `results/EVAL-LOG.md` ([cmd/apg/eval.go](../cmd/apg/eval.go)). `apg run` writes no eval-log line.
+- **`out/<run_id>/`:** `approved.patch` on approve, or `pending.patch` and its hash on defer. Nothing is written on refuse, void or skip. Gitignored. Written by [internal/gate/gate.go](../internal/gate/gate.go) to the `--out` directory.
+
+**What never carries over between runs**
+- **A fresh pod each run:** `sandbox.NewKind` gives every run a new pod name (`apg-` plus 4 random bytes in hex). `apg run` calls it once ([cmd/apg/main.go](../cmd/apg/main.go)), and `apg eval` calls it once per task run ([cmd/apg/eval.go](../cmd/apg/eval.go)). `Stop` deletes the pod at the end of every run, and the pod deletes itself after an hour if `Stop` never runs (`activeDeadlineSeconds: 3600`, [internal/sandbox/kind.go](../internal/sandbox/kind.go)).
+- **A fresh task repo each run:** `/workspace` is an in-memory volume in the new pod, filled from the task's committed `repo/` at setup. No edit from an earlier run is in it.
+- **No agent memory across runs:** each `loop.Run` starts `messages` with only the task message ([internal/loop/loop.go](../internal/loop/loop.go)). Nothing from an earlier trace, eval-log line or patch is read back into a run.
+
 ## Not checked
 
 - **Refusal:** no test covers the `refusal` stop. It is code inspection only.

@@ -8,7 +8,7 @@ It gives the agent a small Python project with a bug in it. The agent works insi
 
 **Why:** "the tests passed" is not the same as "it was done right", and an agent saying it fixed something is not evidence that it did.
 
-It is a course final project (INFO7375, Fall 2026), written in Go. The agent is a Claude model (`claude-haiku-5-5`). It has been tested only on macOS with Apple silicon.
+It is Tushar Patel's course final project (INFO7375, Fall 2026), written in Go. The agent is a Claude model (`claude-haiku-5-5`). It has been tested only on macOS with Apple silicon.
 
 ## How it works
 
@@ -275,21 +275,151 @@ demo.sh: run this from a clone of agent-proving-ground (go.mod, sandbox/kind.yam
 ```
 The script could not find the project files next to itself. Run it from inside the cloned folder.
 
+## Check it without Docker or an API key
+
+You can build the code, run the tests that need no containers, and read the committed results with only Go installed: go1.27.3, the version in `go.mod`. You do not need Docker, kind, kubectl, Python or an API key. The first `go build` needs internet access to download the Go dependencies.
+
+**Proof:** on Dec 16, 2026, every command below ran in a clean Linux container (the official `golang:1.27.3` image, linux/arm64), with no Docker, kubectl or kind inside. It used a fresh clone of commit `1c976be`. Every command exited 0. Full output and the exact script: [evidence/build/20261216-no-docker-linux.txt](evidence/build/20261216-no-docker-linux.txt).
+
+**1. Build.**
+```
+go build ./...
+```
+Prints nothing and exits 0. The first time, it prints `go: downloading …` lines for the dependencies.
+
+**2. Vet.**
+```
+go vet ./...
+```
+Prints nothing and exits 0.
+
+**3. Test.**
+```
+go test ./...
+```
+Expected: `ok` for all 10 packages:
+```
+ok  	github.com/tushar-patel28/agent-proving-ground/cmd/apg
+ok  	github.com/tushar-patel28/agent-proving-ground/contracts
+ok  	github.com/tushar-patel28/agent-proving-ground/internal/budget
+ok  	github.com/tushar-patel28/agent-proving-ground/internal/gate
+ok  	github.com/tushar-patel28/agent-proving-ground/internal/loop
+ok  	github.com/tushar-patel28/agent-proving-ground/internal/policy
+ok  	github.com/tushar-patel28/agent-proving-ground/internal/sandbox
+ok  	github.com/tushar-patel28/agent-proving-ground/internal/stop
+ok  	github.com/tushar-patel28/agent-proving-ground/internal/trace
+ok  	github.com/tushar-patel28/agent-proving-ground/scripts/split
+```
+Without Docker, these 14 tests skip themselves. `ok` means every test that ran passed. It does not mean these 14 ran.
+
+| Package | Tests that skip | Why |
+|---|---|---|
+| `cmd/apg` | `TestSeededRunOnKind`, `TestCheckHiddenOnKind`, `TestTimeoutDeletesPodOnKind` | They start pods. They need kubectl and the kind cluster `apg`. |
+| `cmd/apg` | `TestChecksInImage`, `TestWrongTestEditStillFails` | They run each task's check in the sandbox image. They need Docker and the image `apg-sandbox:dev`. |
+| `internal/sandbox` | `TestIsolation`, `TestIsolationMemory`, `TestIsolationPids`, `TestKindLifecycle`, `TestKindEgressBlocked`, `TestIsolationScratchFull`, `TestIsolationDiskEviction` | They test the pod's limits from inside a real pod. They need kubectl and the kind cluster `apg`. |
+| `internal/sandbox` | `TestControlledFailureP2` | It always skips unless `APG_CONTROLLED_FAILURE=1` is set, because it opens egress on purpose (D35). |
+| `internal/stop` | `TestCleanPycacheInImage` | It needs Docker and the image `apg-sandbox:dev`. |
+
+Everything else runs. That includes the test that decodes every committed trace (`TestEvidenceTraces`) and the golden test for `apg compare` (`TestCompareT51MatchesDocs07`). To list the skips and their reasons yourself: `go test -v ./... 2>&1 | grep -B1 -- '--- SKIP'`.
+
+**4. Read a committed trace.** This is the T7.2 run, where Tushar answered the gate `approve`:
+```
+go build -o bin/apg ./cmd/apg
+./bin/apg show evidence/traces/20261214T034743Z-8be0a34b.json
+```
+Expected, trimmed (the full output prints all five steps):
+```
+run 20261214T034743Z-8be0a34b
+trace    evidence/traces/20261214T034743Z-8be0a34b.json
+task     001-fix-function   pod apg-8be0a34b
+started  2026-12-14T03:47:43Z   took 35.4s
+model    claude-haiku-5-5   contract A   prompt 77d9d716f423
+verdict  PASS   exit reason check_passed   loop stop check_passed
+gate     approved (interactive)
+budget   steps 5/10  tokens 7,660/100,000  cost $0.00098/$0.02
+         time 10.1s/300s  denied 0/3
+...
+gate
+  decision  approved (interactive)
+  diff      sha256 cbdbe61d2d21… (193 bytes)
+  recheck   sha256 cbdbe61d2d21… (matches the diff shown)
+  shown     diff, check_result, check_exit_code, exit_reason, diff_sha256_prefix
+  exported  out/20261214T034743Z-8be0a34b/approved.patch
+```
+The `exported` line names where the patch was written on the run's machine. A clone has no `out/` folder. The patch's copy is [evidence/patches/20261214T034743Z-8be0a34b.approved.patch](evidence/patches/20261214T034743Z-8be0a34b.approved.patch).
+
+**5. Compare the two prompt contracts on the held-out results (T5.1).**
+```
+./bin/apg compare contract=A,commit=6d7bafe,set=held-out contract=B,commit=6d7bafe,set=held-out --traces evidence/traces
+```
+It reads only the committed eval log and traces, and makes no model call. Expected: exactly the output in [evidence/compare/20261118-t51-a-vs-b.txt](evidence/compare/20261118-t51-a-vs-b.txt), below that file's 12-line header. In the Dec 16 run, `diff` found the two identical.
+
 ## For graders and reviewers
 
 INFO7375 final project, Fall 2026, by Tushar Patel. The rest of this section uses the project's internal terms.
 
 ### Where each required part lives
 
-| Part | Where |
+A map of the assignment, in its own wording, to where each item is in the repo. "Not yet" names the task in [PLAN.md](PLAN.md#phase-7--ship-readiness-dec-10--dec-15) that will add it.
+
+**The five "agentic" requirements**
+
+| Requirement | Where |
 |---|---|
-| **Agent loop** | [`internal/loop/loop.go`](internal/loop/loop.go) (`Run`), wired up in [`cmd/apg/main.go`](cmd/apg/main.go) |
-| **Tools and permission policy** | `read_file`, `write_file` and `run_command` in [`internal/loop/loop.go`](internal/loop/loop.go). Every call goes through `Policy.Check` in [`internal/policy/policy.go`](internal/policy/policy.go) first. |
-| **State** | the conversation, the pod's `/workspace` (reached only through [`internal/sandbox`](internal/sandbox/sandbox.go)), the trace ([`internal/trace`](internal/trace/trace.go)), and the eval log |
-| **Stop condition** | [`internal/stop/stop.go`](internal/stop/stop.go): after any step that changes `/workspace`, the hidden check runs, and a pass stops the run. Budgets are in [`internal/budget/budget.go`](internal/budget/budget.go). |
-| **Human gate** | [`internal/gate/gate.go`](internal/gate/gate.go): it shows the diff and the check result, asks approve / refuse / defer, and binds the answer to the diff's SHA-256 |
-| **Verdict** | each task's hidden `check.sh`, for example [`tasks/001-fix-function/check.sh`](tasks/001-fix-function/check.sh), run by the harness. The model's word is never the verdict. |
-| **Sign-off and driver's seat** | [docs/sign-off.md](docs/sign-off.md): what Tushar checked and how, what was not checked, what is not claimed, and who did what |
+| A loop that observes, decides, acts, records, and stops, with exits you designed and a budget | [`internal/loop/loop.go`](internal/loop/loop.go) (`Run`), wired up in [`cmd/apg/main.go`](cmd/apg/main.go). Exits: [docs/04, "Exit reasons"](docs/04-plan.md#exit-reasons). Budget: [`internal/budget/budget.go`](internal/budget/budget.go). Records: [docs/trace-schema.md](docs/trace-schema.md). |
+| Tools it uses to act or look things up, with a permission policy enforced in code | [docs/03, "The agent's tools"](docs/03-action-surface-map.md#the-agents-tools) and ["Policy rules"](docs/03-action-surface-map.md#policy-rules); [`internal/policy/policy.go`](internal/policy/policy.go) (`Policy.Check`), tests in [`internal/policy/policy_test.go`](internal/policy/policy_test.go) |
+| Memory or state, or a written reason it needs none | [docs/04, "State"](docs/04-plan.md#state): what exists within one run, what persists, and what never carries over between runs; also [docs/08, "Where each required part lives"](docs/08-artifact.md#where-each-required-part-lives) (the State row) |
+| A stop condition that is not "the model said it was done" | [`internal/stop/stop.go`](internal/stop/stop.go); [docs/04, "Every stop and refusal path"](docs/04-plan.md#every-stop-and-refusal-path); [docs/03, "What it must never do"](docs/03-action-surface-map.md#what-it-must-never-do) |
+| A human gate where a person approves, refuses, or defers, bound to what they actually saw | [`internal/gate/gate.go`](internal/gate/gate.go); [docs/05, "The run gate"](docs/05-gates.md#the-run-gate) and ["The SHA-256 binding"](docs/05-gates.md#the-sha-256-binding-and-the-rebuild-before-export) |
+
+**The ten packet documents**
+
+| Document | Where |
+|---|---|
+| 1 brief | [docs/01-brief.md](docs/01-brief.md) |
+| 2 data-boundary | [docs/02-data-boundary.md](docs/02-data-boundary.md) |
+| 3 action-surface map | [docs/03-action-surface-map.md](docs/03-action-surface-map.md) |
+| 4 plan | [docs/04-plan.md](docs/04-plan.md) |
+| 5 gates | [docs/05-gates.md](docs/05-gates.md) |
+| 6 premortem | [docs/06-premortem.md](docs/06-premortem.md) |
+| 7 evidence | [docs/07-evidence.md](docs/07-evidence.md) |
+| 8 artifact | [docs/08-artifact.md](docs/08-artifact.md) |
+| 9 audit-note | [docs/09-audit-note.md](docs/09-audit-note.md) |
+| 10 transfer-reflection | Not yet (T8.1) |
+
+**What the system must demonstrate**
+
+| Item | Where |
+|---|---|
+| Runs from a fresh clone, with exact commands and a toolchain list | [Setup](#setup), [Run it](#run-it); [docs/08, "Toolchain"](docs/08-artifact.md#toolchain) and ["Commands, in order"](docs/08-artifact.md#commands-in-order); the T7.2 run followed the T7.1 README ([docs/08, "Fresh clone (T7.2)"](docs/08-artifact.md#fresh-clone-t72)). The rewritten README from a fresh clone: Not yet (T7.3). |
+| An evaluation that can say no: held-out cases set aside before tuning, at least five deliberate failure cases, an honest statement of what the sample can and cannot show | [docs/07, "The dev / held-out split (T3.2)"](docs/07-evidence.md#the-dev--held-out-split-t32); the failure cases in [tasks/README.md](tasks/README.md) and [docs/09, "The deliberate failure cases"](docs/09-audit-note.md#the-deliberate-failure-cases-012016); [docs/07, "Honest limits (T5.2)"](docs/07-evidence.md#honest-limits-t52) |
+| A controlled failure: written down first, triggered on purpose, caught by an independent check, reviewed recovery | [docs/06-premortem.md](docs/06-premortem.md) (P2); [docs/t6-prediction.md](docs/t6-prediction.md); [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2) and ["Controlled-failure test after D35"](docs/07-evidence.md#controlled-failure-test-after-d35-p2-rerun); [FAILURES.md F4](FAILURES.md#f4-egress-is-open-for-a-moment-after-the-pod-is-ready-premortem-p2) |
+| The three devices: the gate (contract and tests written before implementation), the sign-off, the driver's seat | [docs/sign-off.md, "The gate"](docs/sign-off.md#1-the-gate), ["The sign-off"](docs/sign-off.md#2-the-sign-off), ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); [docs/05, "The build gates"](docs/05-gates.md#the-build-gates) |
+| The stranger run (STRANGER-RUN.md) and the demo (5 min or less) | Stranger run: Not yet (T7.3). Demo: Not yet (T7.4). |
+
+**The six "Implementation and explanation" criteria**
+
+| Criterion | Where |
+|---|---|
+| 1. A working agentic system: loop with exits and a budget, tools with an enforced permission policy, state, a stop condition, runs from a fresh clone, tests (40) | The five requirements above; [docs/08, "Fresh clone (T7.2)"](docs/08-artifact.md#fresh-clone-t72); tests: [Check it without Docker or an API key](#check-it-without-docker-or-an-api-key) and [docs/08, "Full test suite"](docs/08-artifact.md#full-test-suite) |
+| 2. Evaluation: a held-out set, at least five deliberate failure cases, honest limits, claims no stronger than the evidence (30) | [docs/07, "Held-out results (T5.1)"](docs/07-evidence.md#held-out-results-t51) and ["Honest limits (T5.2)"](docs/07-evidence.md#honest-limits-t52); [docs/09, "The deliberate failure cases"](docs/09-audit-note.md#the-deliberate-failure-cases-012016); [docs/sign-off.md, "What I am not claiming"](docs/sign-off.md#what-i-am-not-claiming) |
+| 3. Control: the human gate bound to what the approver saw, the data boundary, the action-surface map, ownership and the things it must never do (30) | [docs/05, "The run gate"](docs/05-gates.md#the-run-gate); [docs/02-data-boundary.md](docs/02-data-boundary.md); [docs/03-action-surface-map.md](docs/03-action-surface-map.md); [docs/01, "Who owns it"](docs/01-brief.md#who-owns-it); [docs/03, "What it must never do"](docs/03-action-surface-map.md#what-it-must-never-do) |
+| 4. The controlled failure and the audit: predicted first, triggered, caught by an independent check, recovered with review; the audit note and the Gap Account (20) | [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2); [docs/09, "Reviewer's findings"](docs/09-audit-note.md#reviewers-findings), ["Judgments"](docs/09-audit-note.md#judgments-tushar) and ["Gap Account"](docs/09-audit-note.md#gap-account) |
+| 5. Packet integrity and the decision: ten linked documents whose links hold, the sign-off with real "Not checked" entries, the driver's seat, and an evidence-based ship / narrow / defer / stop decision (15) | [Packet index](#packet-index); link check: Not yet (T7.6); [docs/sign-off.md, "Not checked"](docs/sign-off.md#not-checked) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); ship / narrow / defer / stop: Not yet (T8.1, docs/10) |
+| 6. The demo and the stranger run: the recording shows what it claims; a README that survives a stranger (15) | Recording: Not yet (T7.4). Stranger run: Not yet (T7.3). |
+
+**Required files**
+
+| File | Where |
+|---|---|
+| README.md (what it is, language, toolchain, exact commands, what ran, what did not) | [What this is](#what-this-is), [Install the tools](#1-install-the-tools), [Run it](#run-it), [What we found](#what-we-found), [Results and what was not tested](#results-and-what-was-not-tested) |
+| The ten-document packet | [Packet index](#packet-index); docs/10: Not yet (T8.1) |
+| The code and tests | [`cmd/apg/`](cmd/apg/), [`internal/`](internal/), [`contracts/`](contracts/), [`scripts/`](scripts/), [`tasks/`](tasks/); tests are the `*_test.go` files beside the code ([Check it without Docker or an API key](#check-it-without-docker-or-an-api-key)) |
+| Saved evidence and raw outputs | [`evidence/`](evidence/) (traces, patches, isolation, controlled failure, build, demo, fresh clone, compare); [`results/eval-log.jsonl`](results/eval-log.jsonl) and [`results/EVAL-LOG.md`](results/EVAL-LOG.md) |
+| STRANGER-RUN.md | Not yet (T7.3) |
+| The recording, with its link, filename and SHA-256 (MP4 not in GitHub) | Not yet (T7.4) |
+| SOURCES.md (what was used, what Tushar wrote, what Claude contributed, third-party licenses) | [SOURCES.md](SOURCES.md): ["Tools used so far"](SOURCES.md#tools-used-so-far) (with licenses), ["What Tushar wrote or did"](SOURCES.md#what-tushar-wrote-or-did), ["What Claude contributed so far"](SOURCES.md#what-claude-contributed-so-far). Dated Nov 3; finishing it is T8.1. |
+| FRICTIONAL.md | [FRICTIONAL.md](FRICTIONAL.md): header only; entries Not yet (T8.1) |
 
 The full table is in [docs/08-artifact.md, "Where each required part lives"](docs/08-artifact.md#where-each-required-part-lives). Every manual command, with its expected output, is in [docs/08, "Commands, in order"](docs/08-artifact.md#commands-in-order).
 
