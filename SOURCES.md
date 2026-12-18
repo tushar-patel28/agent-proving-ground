@@ -1,7 +1,7 @@
 # SOURCES
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Nov 3, 2026; rewritten Dec 17, 2026 (T8.1)
+Date: Nov 3, 2026; rewritten Dec 17, 2026 (T8.1); links corrected Dec 17, 2026 (T7.6)
 
 This file covers what was used, what Tushar wrote, what Claude contributed, and the third-party licenses. The tool versions come from [docs/08, "Toolchain"](docs/08-artifact.md#toolchain) (Dec 9, 2026), unless a row says otherwise.
 
@@ -75,16 +75,16 @@ These are the 18 modules in [`go.mod`](go.mod): the one direct dependency, which
 Only what the repo records as his. Each item links its source.
 
 - **Setup and Go by hand:** installed and checked the toolchain, set up the `apg-harness` Console workspace with a spend limit (T0.1); wrote the `dockerver` exercise by hand, outside this repo (T0.3); did the kind basics by hand (T0.5). Source: [PLAN.md](PLAN.md).
-- **Decisions:** D1–D17, and the later ones the decision log names him for (D25, D28, D30, D31, D32, D37, D39) ([PLAN.md](PLAN.md#decision-log); [docs/sign-off.md, "The driver's seat"](docs/sign-off.md#3-the-drivers-seat)). He edited the chat's drafts of PLAN.md and CLAUDE.md and specified the later changes, as recorded on Nov 3.
+- **Decisions:** D1–D17, as recorded in this file on Nov 3 ([`2a1a722`](https://github.com/tushar-patel28/agent-proving-ground/blob/2a1a722/SOURCES.md)), and the later ones the decision log names him for (D25, D28, D30, D31, D37, D39) ([PLAN.md](PLAN.md#decision-log)), plus D32, which docs/07 names as his ([docs/07](docs/07-evidence.md#controlled-failure-t61-premortem-p2)). See [docs/sign-off.md, "The driver's seat"](docs/sign-off.md#3-the-drivers-seat). He edited the chat's drafts of PLAN.md and CLAUDE.md and specified the later changes, as recorded on Nov 3.
 - **Contract B:** [`contracts/B-system.txt`](contracts/B-system.txt), byte for byte his text (D30).
 - **Predictions and scoring:** [docs/t5-predictions.md](docs/t5-predictions.md), [docs/t6-prediction.md](docs/t6-prediction.md), and the audit predictions in [docs/09](docs/09-audit-note.md#predictions-tushar-before-the-review).
 - **His reviews, quoted in [docs/07](docs/07-evidence.md):** the 013/014 trace notes (["First dev eval"](docs/07-evidence.md#first-dev-eval-t33)), the review of the 40 held-out diffs with the executed 011 check (["Review of the 40 held-out PASS diffs"](docs/07-evidence.md#review-of-the-40-held-out-pass-diffs-t52)), the T6.1 recovery review (["Recovered, with review"](docs/07-evidence.md#4-recovered-with-review)), and his edits to Honest limits (`8a0be33`).
 - **Judgments** on the 13 review findings ([docs/09, "Judgments"](docs/09-audit-note.md#judgments-tushar)).
 - **The Gap Account text**, his account ([docs/09, "Gap Account"](docs/09-audit-note.md#gap-account); [docs/sign-off.md](docs/sign-off.md#3-the-drivers-seat)).
-- **The sign-off decision and the "Why that part stays Tushar's" column** ([docs/sign-off.md](docs/sign-off.md#decision)).
+- **The sign-off decision and the "Why that part stays Tushar's" column** ([docs/sign-off.md](docs/sign-off.md), header; ["Decision"](docs/sign-off.md#decision) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat)).
 - **The T7.2 fresh-clone run** and its terminal session ([evidence/fresh-clone/](evidence/fresh-clone/README.md)).
 - **The pitch film and its brief:** see the film's own `SOURCES.md` in the course repo (`fall-2026/tushar-p/final-project-film/SOURCES.md`).
-- **FRICTIONAL.md:** written by Tushar, committed in [`b0e549d`](https://github.com/tushar-patel28/agent-proving-ground/commit/b0e549d) (T8.1).
+- **FRICTIONAL.md:** written by Tushar, committed in [`b0e549d`](https://github.com/tushar-patel28/agent-proving-ground/commit/b0e549d) (T8.1). That commit's `Co-Authored-By: Claude Opus 5.5` trailer records that Claude Code made the commit; the text is Tushar's.
 
 ## What Claude contributed
 

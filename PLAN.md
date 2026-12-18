@@ -16,7 +16,7 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 
 - **Phase:** 7 — Ship readiness
 - **Next task:** T7.3
-- **Last updated:** Dec 16, 2026
+- **Last updated:** Dec 17, 2026
 
 ---
 
@@ -396,7 +396,10 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 5. **T7.5 Sign-off and driver's seat** ✅ Done Dec 16: what you checked, how, real "Not checked" entries, what you are not claiming. A driver's-seat table: what Claude Code did, what you did, and why.
    - **File:** [docs/sign-off.md](docs/sign-off.md), linked from the README's "Where each required part lives" and "Packet index". Drafted by Claude Code from the repo's evidence; the decision and the "why" column are Tushar's own words. Signed by Tushar, Dec 16, 2026.
    - **Stale lines fixed first** in `bad4aa5`: the D35 test run (docs/07, the T6.1 tick), the latest full-suite run (docs/04), the Gap Account label (docs/09).
-6. **T7.6 Link check:** open every link between the ten docs and confirm each says what the link claims.
+6. **T7.6 Link check** ✅ Done Dec 17: open every link between the ten docs and confirm each says what the link claims.
+   - **Scope:** 727 links in 18 files (docs/01–10, README, SOURCES, FRICTIONAL, FAILURES, docs/sign-off.md, docs/trace-schema.md, the two prediction files).
+   - **Result:** 0 broken; the Canvas link could not be checked without a login. 709 OK, 14 PARTIAL, 4 STALE, 0 NOT-SUPPORTED. All 18 fixed, and so were the stale statements found along the way (listed in the evidence file), all in Claude Code's text. In FRICTIONAL.md, only the two edits Tushar asked for.
+   - **Evidence:** [evidence/link-check/20261217-t76.txt](evidence/link-check/20261217-t76.txt). CHECK/TEST CHANGE: one comment in `cmd/apg/tasks_test.go` (012 was the controlled-failure setup only until D32); no code changed.
 - 🔎 **Research:** GitHub Actions for `go vet` and `go test` (optional, good for the resume), and a terminal recording tool.
 
 **Milestone M7:** a stranger ran it from the README.

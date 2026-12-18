@@ -68,7 +68,7 @@ I started from the mechanical review sheet, then went through all 40 normal-task
 
 [Review sheet](https://github.com/tushar-patel28/agent-proving-ground/commit/51e2a38) · [All 40 diffs and findings](https://github.com/tushar-patel28/agent-proving-ground/commit/693ecde) · [My edits to the limits](https://github.com/tushar-patel28/agent-proving-ground/commit/8a0be33) · [D34 pending-patch rule](https://github.com/tushar-patel28/agent-proving-ground/commit/6a72f5b)
 
-## Nov 22–Dec 9 — I lost the lead I thought I had
+## Nov 18–Dec 9 — I lost the lead I thought I had
 
 After the progress film, I went from Nov 18 to Dec 9 without a project commit. By the time I came back, I had missed my Phase 6 start, the status in PLAN.md was stale, and the artifact handoff doc wasn’t assigned to a task. The housekeeping prompt also pointed at the course checkout in a way that made me unsure where the work was going. I had Claude Code bring PLAN.md back in sync and assign `docs/08` to a specific task. I needed the personal repo to stay the working copy and the course folder to receive milestone copies.
 
@@ -112,4 +112,4 @@ Claude Code checked the wording against the implementation. Deferral saves a pen
 
 I asked what a stranger would actually do with APG when both the tasks and the sandbox are fixed. A second reader could still tell me whether the setup and evidence make sense. The project made more sense to me as a course reference and portfolio piece that shows how I checked a coding agent’s actions and outputs. I deferred the idea of bringing your own agent. I also rejected demo wording that sounded scripted. I wanted to describe what the run showed in words I could use when someone asked me about it afterward.
 
-[Project scope and known limits in the README](https://github.com/tushar-patel28/agent-proving-ground/blob/db62598/README.md#results-and-what-was-not-tested)
+[My decision in docs/10](docs/10-transfer-reflection.md#3-my-decision--narrow-the-submission-and-keep-building) · [Project scope and known limits in the README](https://github.com/tushar-patel28/agent-proving-ground/blob/db62598/README.md#results-and-what-was-not-tested)

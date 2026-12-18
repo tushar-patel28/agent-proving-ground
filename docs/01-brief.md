@@ -1,7 +1,7 @@
 # 01 — Brief
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Nov 3, 2026; updated Dec 11, 2026 (one sentence, D38)
+Date: Nov 3, 2026; updated Dec 11, 2026 (one sentence, D38) and Dec 17, 2026 (one sentence, T7.6)
 
 Adapted from the pitch's `PROJECT-BRIEF.md` (course repo, `fall-2026/tushar-p/final-project-film/`) and the current decisions in `PLAN.md`. Written before the build (Nov 3, 2026) as the plan; everything below describes what the project was going to do. What was built and run is in [docs/07-evidence.md](07-evidence.md) and [docs/08-artifact.md](08-artifact.md).
 
@@ -31,7 +31,7 @@ What the system must never do, and how each rule is enforced, tested and shown i
 
 ## What success looks like
 
-Each item is a "Done when" line in `PLAN.md`; none has happened yet.
+Each item is a "Done when" line in `PLAN.md`; none had happened when this was written (Nov 3, 2026).
 
 - `apg run 001` will print one result line (task, PASS/FAIL, steps, exit reason) and write `traces/<run_id>.json` listing every step.
 - Denied tool calls will appear in the trace and never execute.

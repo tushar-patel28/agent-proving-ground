@@ -1,7 +1,7 @@
 # 03 — Action surface map
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Nov 13, 2026 (updated for T2.3, T2.4 and T2.5 the same day; T4.1 on Nov 17, 2026; D32 and T6.1 on Dec 11, 2026)
+Date: Nov 13, 2026 (updated for T2.3, T2.4 and T2.5 the same day; T4.1 on Nov 17, 2026; D32 and T6.1 on Dec 11, 2026; "What it must never do" on Dec 16, 2026; T7.6 link check on Dec 17, 2026)
 
 This lists every action the agent can take, what the permission policy (`internal/policy`) checks before the action runs, and what the policy cannot stop. Every tool call goes through `policy.Check` before it runs. A denied call is never executed. It is written into the trace as a step with `verdict: "denied"`, the `rule`, and the `reason`, and the model gets that reason as an error result.
 
@@ -178,10 +178,10 @@ Each also caps itself or writes a fixed amount. The memory, fork and eviction te
 
 The T6.1 controlled failure (premortem P2) removes the D19 egress wait on purpose. It does that with a switch that only a test can set. [internal/sandbox/kind.go](../internal/sandbox/kind.go) has two unexported fields on `Kind`:
 
-| Field | What it does | The only place it is set |
+| Field | What it does | Where it is set (tests only) |
 |---|---|---|
 | `skipEgressWait` | Start still applies `deny-all-egress`, but returns as soon as the pod is Ready, without `waitEgressBlocked` | `TestControlledFailureP2`, the trigger pods ([internal/sandbox/controlled_failure_test.go](../internal/sandbox/controlled_failure_test.go)) |
-| `skipEgressPolicy` | Start leaves out the NetworkPolicy altogether | the control pod in `TestKindEgressBlocked` ([internal/sandbox/kind_test.go](../internal/sandbox/kind_test.go)) |
+| `skipEgressPolicy` | Start leaves out the NetworkPolicy altogether | the control pods in `TestKindEgressBlocked` ([internal/sandbox/kind_test.go](../internal/sandbox/kind_test.go)) and, since D35, `TestControlledFailureP2` ([internal/sandbox/controlled_failure_test.go](../internal/sandbox/controlled_failure_test.go)) |
 
 **Why `apg` cannot set them** (*code inspection*):
 - Go does not let another package name an unexported field, so `cmd/apg` cannot set either one; the compiler refuses.
@@ -196,7 +196,7 @@ The T6.1 controlled failure (premortem P2) removes the D19 egress wait on purpos
 **What the trigger showed** (*fixture output*, Dec 9, 2026, at [`140b8d5`](https://github.com/tushar-patel28/agent-proving-ground/commit/140b8d5)): with `skipEgressWait` set, the first probe after Start returned was `open` while `deny-all-egress` existed. A pod started the normal way had 4 of 4 probes blocked. The evidence is [evidence/controlled-failure/20261210T043841Z-p2.txt](../evidence/controlled-failure/20261210T043841Z-p2.txt), and the write-up is docs/07, "Controlled failure (T6.1, premortem P2)".
 
 **Not set: a documented gap** (Tushar's decision, Nov 17, 2026):
-- **Read-only root filesystem.** `/home/apg`, `/var/tmp` and `/dev/shm` are writable as well as `/workspace` and `/tmp`, so the agent's code can leave files there between steps. The check runs `python -I`, which ignores the user site-packages under `/home/apg`. Writes there count toward the 64 MiB eviction limit (D29). `/workspace` and `/tmp` are already separate volumes, so the remaining step is `readOnlyRootFilesystem: true`. That would change the environment every run sees, so it belongs before a held-out run.
+- **Read-only root filesystem.** `/home/apg`, `/var/tmp` and `/dev/shm` are writable as well as `/workspace` and `/tmp`, so the agent's code can leave files there between steps. The check runs `python -I`, which ignores the user site-packages under `/home/apg`. Writes there count toward the 64 MiB eviction limit (D29). `/workspace` and `/tmp` are already separate volumes, so the remaining step is `readOnlyRootFilesystem: true`. That would change the environment every run sees, so it belonged before a held-out run; the held-out runs went ahead without it ([docs/07](07-evidence.md#8-harness-changes-over-time), point 8).
 
 ### Further gaps in the policy
 

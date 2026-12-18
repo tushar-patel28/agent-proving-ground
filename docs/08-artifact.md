@@ -1,7 +1,7 @@
 # 08 — Artifact
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Dec 9, 2026; updated Dec 11, Dec 12 (T7.1: demo.sh, D39) and Dec 13, 2026 (T7.2: fresh clone)
+Date: Dec 9, 2026; updated Dec 11, Dec 12 (T7.1: demo.sh, D39) Dec 13, 2026 (T7.2: fresh clone) and Dec 17, 2026 (T7.6 link check)
 
 This doc says what the working system is and how to run it, command by command. Each result carries one of four labels:
 - **model output:** a real run with `claude-haiku-5-5`, on the date given
@@ -14,7 +14,7 @@ This doc says what the working system is and how to run it, command by command. 
 - **Repo:** [github.com/tushar-patel28/agent-proving-ground](https://github.com/tushar-patel28/agent-proving-ground), public, MIT ([`LICENSE`](../LICENSE)).
 - **Go module:** `github.com/tushar-patel28/agent-proving-ground` ([`go.mod`](../go.mod)).
 - **What it is:** `apg`, a Go command-line harness. It runs a Claude model on small Python tasks inside a locked-down kind pod and records every step as a JSON trace. The task's hidden check decides PASS or FAIL. A human gate controls whether any change leaves the pod.
-- **Commit it describes:** written for the code at `f40f3a1` (M5), and updated on Dec 11, 2026. The code has changed since `f40f3a1`:
+- **Commit it describes:** written for the code at `f40f3a1` (M5), and updated on Dec 11 and Dec 12, 2026. The code has changed since `f40f3a1`:
   - `9e721df` (T6.1): `Kind.Start` got the test-only `skipEgressWait`, and `internal/sandbox/controlled_failure_test.go` was added.
   - T6.2, Dec 11, 2026:
     - D33: the gate and `apg show` never print control characters raw
@@ -40,7 +40,7 @@ This doc says what the working system is and how to run it, command by command. 
 | Kubernetes node | v1.37.0, `kind-control-plane`, Debian 13 (cluster "kind", used until Dec 12). Since D39: v1.37.0, `apg-control-plane`, Debian 13, image `kindest/node:v1.37.0` (cluster "apg", created Dec 12, 2026) | `kubectl --context kind-kind get nodes -o wide`; since D39 `kubectl --context kind-apg get nodes -o wide` | The node the pods run on |
 | kubectl | client v1.37.2 | `kubectl version --client` | `apg` drives every pod through it (`os/exec`) |
 | git | 2.52.0 | `git --version` | Clone; the eval log records the commit |
-| Anthropic Go SDK | `github.com/anthropics/anthropic-sdk-go/v2` v2.4.0 | from [`go.mod`](../go.mod) | Model calls; the only dependency |
+| Anthropic Go SDK | `github.com/anthropics/anthropic-sdk-go/v2` v2.4.0 | from [`go.mod`](../go.mod) | Model calls; the only direct dependency |
 | Sandbox image `apg-sandbox:dev` | Python 3.12.16, pytest 9.2.0, uid 1000. Rebuilt Dec 11, 2026 from a pinned base (D37), ID `sha256:5d65b2950779…`. Deleted and rebuilt from the build cache on Dec 13, 2026 (T7.2): ID `sha256:2d6eb070ea78…`, with the same config digest `sha256:7edc485a6f1c…` and the same contents (step 2, "Rebuilt on Dec 13") | `docker run --rm apg-sandbox:dev sh -c 'python --version; python -m pytest --version; id'` | Runs the task and its check in the pod |
 
 Not needed to run `apg`: Claude Code (2.1.341 on Dec 9, 2026), the build agent that wrote the code, and a host Python. The tasks run in the image's Python, not the host's.
@@ -155,7 +155,7 @@ docker build -t apg-sandbox:dev sandbox/
 - **Old and new compared** (*fixture output*, Dec 11, 2026):
   - the same Python 3.12.16, the same `pip freeze --all` (including pip 25.0.1), uid 1000, `PYTHONDONTWRITEBYTECODE=1`, workdir `/workspace` and GNU sed 4.9
   - Debian 13.7 then, 13.8 now
-  - The full suite passed on the new image (below). A dev eval on it has not been run yet.
+  - The full suite passed on the new image (below). A dev eval ran on it on Dec 11, 2026 ([docs/07, "Dev eval on the D37 image"](07-evidence.md#dev-eval-on-the-d37-image)).
 - **Rebuilt on Dec 13, 2026 (T7.2)** (*fixture output*). Before T7.2, Tushar deleted `apg-sandbox:dev` (and cluster "apg"), so `demo.sh` in the fresh clone rebuilt it. Every build step was `CACHED`. The image ID that `docker image inspect --format '{{.Id}}'` prints changed from `sha256:5d65b2950779…` to `sha256:2d6eb070ea78…`. The image itself did not change:
   - **Why the ID changed.** With Docker Desktop's containerd image store, that ID is the digest of the image index (manifest list). The index also points to a build-provenance attestation, which records the build run, so every build gets a new index digest. `docker buildx history logs` for the Dec 11 build (`ss881yfbhfofu5lifjcp7zsqe`) and the Dec 13 build (`bz8l1irbxd7jn5vjwdrd91ms2`) show:
 
@@ -287,7 +287,7 @@ go test ./...
 - **Fixture output, Dec 11, 2026, at `33020f7` plus the uncommitted D37 Dockerfile, on the D37 image, with Docker and the cluster up:**
   - exit 0, and `ok` for all 10 packages (`cmd/apg` 33.2 s, `internal/sandbox` 84.3 s)
   - `TestControlledFailureP2` was the only test skipped
-  - afterwards no pod was left in `apg-sandbox`
+  - afterwards no pod was left in `apg-sandbox` (not in the saved output)
   - Full output: [`evidence/build/20261211-full-suite.txt`](../evidence/build/20261211-full-suite.txt).
 - **Fixture output, Dec 9, 2026, at `ae5f017`, with Docker and the cluster up:** exit 0, `ok` for all 10 packages (`cmd/apg` 34.4 s, `internal/sandbox` 81.4 s, the rest under 1 s). Afterwards, `kubectl --context kind-kind -n apg-sandbox get pods` printed `No resources found`, so no pod was left behind.
 
@@ -308,11 +308,11 @@ go test ./...
 
 ## What does not run, or was not tested
 
-**Label: not run**, as of Dec 9, 2026; updated Dec 12, 2026 (T7.1) and Dec 13, 2026 (T7.2).
+**Label: not run**, as of Dec 9, 2026; updated Dec 12, 2026 (T7.1), Dec 13, 2026 (T7.2) and Dec 17, 2026 (T7.6).
 
 - **The slow first-run path:** T7.2 ran from a fresh clone, but the Mac already had the tools, Docker's build cache, the pinned base and kind node images, and the Go module cache. Downloading those on a clean machine has not been run or timed.
 - **demo.sh:** it ran only on Tushar's Mac: on Dec 12, 2026 with a non-terminal stdin, and on Dec 13, 2026 (T7.2) on a terminal, with the gate answered. The paths still listed under "Code inspection only" in the quick path were not run.
-- **One machine:** tested only on Tushar's Mac (macOS 27.2.1, arm64, Docker Desktop). Not on Linux, Intel, Windows, or a second Mac. On systems other than macOS and Linux, `isTerminal` is always false, so the gate always defers (code inspection, `cmd/apg/term_other.go`; [`docs/03-action-surface-map.md`](03-action-surface-map.md)).
-- **No model run on Dec 9:** the most recent model runs are the T5.1 held-out evals of Nov 17, 2026 ([`docs/07-evidence.md`](07-evidence.md)). This doc made no model calls.
+- **One machine:** tested only on Tushar's Mac (macOS 27.2.1, arm64, Docker Desktop). Not on Linux, apart from the Dec 16 no-Docker check: build, vet, the tests that need no Docker or kind, `apg show` and `apg compare`, in a linux/arm64 container on the same Mac ([evidence/build/20261216-no-docker-linux.txt](../evidence/build/20261216-no-docker-linux.txt)). Not on Intel, Windows, or a second Mac. On systems other than macOS and Linux, `isTerminal` is always false, so the gate always defers (code inspection, `cmd/apg/term_other.go`; [`docs/03-action-surface-map.md`](03-action-surface-map.md)).
+- **No model run on Dec 9:** this doc made no model calls that day. Later model runs: the Dec 11 dev eval on the D37 image ([docs/07, "Dev eval on the D37 image"](07-evidence.md#dev-eval-on-the-d37-image)), the Dec 12 demo runs and the Dec 13 T7.2 run (above).
 - **Image and cluster not rebuilt on Dec 9:** steps 2–4 were checked against the existing image (Nov 11) and cluster (Nov 17), not run again.
-- **README:** T7.2 followed the T7.1 README. The README was then rewritten for first-time readers on Dec 13, 2026. No one has followed the rewritten README from a fresh clone, or as a stranger (T7.3).
+- **README:** T7.2 followed the T7.1 README. The README was then rewritten for first-time readers on Dec 13, 2026. No one has followed the full rewritten README from a fresh clone, or as a stranger (T7.3). Only its section "Check it without Docker or an API key" was run from a fresh clone, by Claude Code on Dec 16, 2026 ([evidence/build/20261216-no-docker-linux.txt](../evidence/build/20261216-no-docker-linux.txt)).

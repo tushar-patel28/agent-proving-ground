@@ -1,7 +1,7 @@
 # 07 — Evidence
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Nov 13, 2026; updated Nov 17, 2026 (D26, T4.1, D29), Nov 18, 2026 (T5.2), Dec 9, 2026 (T6.1), Dec 11, 2026 (T6.2 review fixes and runs) and Dec 12, 2026 (Tushar's review of the 012 traces)
+Date: Nov 13, 2026; updated Nov 17, 2026 (D26, T4.1, D29), Nov 18, 2026 (T5.2), Dec 9, 2026 (T6.1), Dec 11, 2026 (T6.2 review fixes and runs) Dec 12, 2026 (Tushar's review of the 012 traces), Dec 16, 2026 (the D35 rerun line) and Dec 17, 2026 (T7.6 link check)
 Status: started in T3.2 with the frozen split; the first dev eval was added in T3.3. T5.2 and T6.2 add the held-out evaluation, its limits, and the controlled failure.
 
 ## The dev / held-out split (T3.2)
@@ -289,7 +289,7 @@ This is the gap the T6.1 controlled failure (premortem P2, D32) reopens on purpo
 
 ## Contract B dev smoke run (T5.1, Nov 17, 2026)
 
-**Label: model output**, one real run per task on the **dev** set. This is a smoke run: its purpose was to check that contract B works mechanically before its text is frozen (D30), not to compare A and B. The T5.1 comparison is on the held-out set, which has not been run. B's wording was not changed after this run.
+**Label: model output**, one real run per task on the **dev** set. This is a smoke run: its purpose was to check that contract B works mechanically before its text is frozen (D30), not to compare A and B. The T5.1 comparison is on the held-out set, which had not been run at the time (see "Held-out results (T5.1)"). B's wording was not changed after this run.
 
 - **Command:** `./bin/apg eval --set dev --contract B`, eval `20261118T030515Z-43a418b4`, started 2026-11-18T03:05:15Z (Nov 17, 22:05 ET).
 - **Code:** commit `052b62b` ("T5.1: contracts A and B"), with `git_dirty: false`.

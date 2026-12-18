@@ -35,7 +35,7 @@ The program that runs all of this is called `apg` (the "harness"). Its code is i
 
 ## Setup
 
-Tested only on **macOS 27.2.1 on Apple silicon (arm64)**. It has not been tried on Linux, Intel Macs or Windows.
+Tested only on **macOS 27.2.1 on Apple silicon (arm64)**. The full demo has not been tried on Linux, Intel Macs or Windows. Only the build and the tests that need no containers ran on Linux, in a container on the same Mac ([Check it without Docker or an API key](#check-it-without-docker-or-an-api-key)).
 
 ### 1. Install the tools
 
@@ -92,7 +92,7 @@ Run every command below from this folder.
 It checks your tools, builds `apg`, builds the sandbox image, creates a kind cluster named `apg`, loads the image into it, and runs task 001 once.
 
 - **First run:** a few minutes, mostly downloads: the Python base image and the kind node image (355 MB to download, 1.3 GB once unpacked). The exact time depends on your connection. It was not measured.
-- **Later runs:** about a minute or less. The image and the cluster are reused. On the test Mac, a run with the agent took 44 seconds, and a run without a key took 10 seconds.
+- **Later runs:** about a minute or less. The image and the cluster are reused. On the test Mac, a run with the agent took 44 seconds, including creating the cluster; a run without a key, which reused the image and the cluster, took 9 seconds.
 
 Good to know:
 - Creating the cluster switches kubectl's current "context" (the setting that says which cluster it talks to) to `kind-apg`. "Clean up" says how to switch back.
@@ -202,7 +202,7 @@ If you approved, the patch is at `out/<run_id>/approved.patch`.
 
 - **Another task:** `./bin/apg run 002` runs task 002 (a list-splitting bug). The tasks are listed in [tasks/README.md](tasks/README.md). Needs the API key.
 - **The dev set:** `./bin/apg eval --set dev` runs the 9 practice tasks once each. It cost about $0.015 to $0.018 and took about 4 minutes. It prints one row per task: the expected verdict, the actual verdict, `OK` if they match (`UNEXPECTED` if not), steps, denied tool calls, why the run ended, and cost. In this mode the gate always defers. The run also adds a line to `results/eval-log.jsonl` and rewrites `results/EVAL-LOG.md`, so `git status` will show changes afterwards.
-- **The tests:** `go test ./...` runs the Go tests. No test calls the model. With Docker and the `apg` cluster up, it took about 75 seconds, because some tests start real pods. Without the cluster, those tests are skipped.
+- **The tests:** `go test ./...` runs the Go tests. No test calls the model. With Docker and the `apg` cluster up, it took about 80 seconds (the slowest package, `internal/sandbox`, took 78–84 s), because some tests start real pods. Without the cluster, those tests are skipped.
 
 ## What we found
 
@@ -404,7 +404,7 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | 1. A working agentic system: loop with exits and a budget, tools with an enforced permission policy, state, a stop condition, runs from a fresh clone, tests (40) | The five requirements above; [docs/08, "Fresh clone (T7.2)"](docs/08-artifact.md#fresh-clone-t72); tests: [Check it without Docker or an API key](#check-it-without-docker-or-an-api-key) and [docs/08, "Full test suite"](docs/08-artifact.md#full-test-suite) |
 | 2. Evaluation: a held-out set, at least five deliberate failure cases, honest limits, claims no stronger than the evidence (30) | [docs/07, "Held-out results (T5.1)"](docs/07-evidence.md#held-out-results-t51) and ["Honest limits (T5.2)"](docs/07-evidence.md#honest-limits-t52); [docs/09, "The deliberate failure cases"](docs/09-audit-note.md#the-deliberate-failure-cases-012016); [docs/sign-off.md, "What I am not claiming"](docs/sign-off.md#what-i-am-not-claiming) |
 | 3. Control: the human gate bound to what the approver saw, the data boundary, the action-surface map, ownership and the things it must never do (30) | [docs/05, "The run gate"](docs/05-gates.md#the-run-gate); [docs/02-data-boundary.md](docs/02-data-boundary.md); [docs/03-action-surface-map.md](docs/03-action-surface-map.md); [docs/01, "Who owns it"](docs/01-brief.md#who-owns-it); [docs/03, "What it must never do"](docs/03-action-surface-map.md#what-it-must-never-do) |
-| 4. The controlled failure and the audit: predicted first, triggered, caught by an independent check, recovered with review; the audit note and the Gap Account (20) | [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2); [docs/09, "Reviewer's findings"](docs/09-audit-note.md#reviewers-findings), ["Judgments"](docs/09-audit-note.md#judgments-tushar) and ["Gap Account"](docs/09-audit-note.md#gap-account) |
+| 4. The controlled failure and the audit: predicted first, triggered, caught by an independent check, recovered with review; the audit note and the Gap Account (20) | [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2) and ["Controlled-failure test after D35"](docs/07-evidence.md#controlled-failure-test-after-d35-p2-rerun); [docs/09, "Reviewer's findings"](docs/09-audit-note.md#reviewers-findings), ["Judgments"](docs/09-audit-note.md#judgments-tushar) and ["Gap Account"](docs/09-audit-note.md#gap-account) |
 | 5. Packet integrity and the decision: ten linked documents whose links hold, the sign-off with real "Not checked" entries, the driver's seat, and an evidence-based ship / narrow / defer / stop decision (15) | [Packet index](#packet-index); link check: Not yet (T7.6); [docs/sign-off.md, "Not checked"](docs/sign-off.md#not-checked) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); ship / narrow / defer / stop: [docs/10, "My decision"](docs/10-transfer-reflection.md#3-my-decision--narrow-the-submission-and-keep-building) (draft) |
 | 6. The demo and the stranger run: the recording shows what it claims; a README that survives a stranger (15) | Recording: Not yet (T7.4). Stranger run: Not yet (T7.3). |
 
@@ -418,10 +418,10 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | Saved evidence and raw outputs | [`evidence/`](evidence/) (traces, patches, isolation, controlled failure, build, demo, fresh clone, compare); [`results/eval-log.jsonl`](results/eval-log.jsonl) and [`results/EVAL-LOG.md`](results/EVAL-LOG.md) |
 | STRANGER-RUN.md | Not yet (T7.3) |
 | The recording, with its link, filename and SHA-256 (MP4 not in GitHub) | Not yet (T7.4) |
-| SOURCES.md (what was used, what Tushar wrote, what Claude contributed, third-party licenses) | [SOURCES.md](SOURCES.md): ["Tools used"](SOURCES.md#tools-used), ["Runtime pieces"](SOURCES.md#runtime-pieces) and ["Models"](SOURCES.md#models), with licenses checked Dec 17, 2026; ["What Tushar wrote or did"](SOURCES.md#what-tushar-wrote-or-did); ["What Claude contributed"](SOURCES.md#what-claude-contributed); ["Course sources"](SOURCES.md#course-sources) |
+| SOURCES.md (what was used, what Tushar wrote, what Claude contributed, third-party licenses) | [SOURCES.md](SOURCES.md): ["Tools used"](SOURCES.md#tools-used), ["Runtime pieces"](SOURCES.md#runtime-pieces), with licenses checked Dec 17, 2026; ["Models"](SOURCES.md#models); ["What Tushar wrote or did"](SOURCES.md#what-tushar-wrote-or-did); ["What Claude contributed"](SOURCES.md#what-claude-contributed); ["Course sources"](SOURCES.md#course-sources) |
 | FRICTIONAL.md | [FRICTIONAL.md](FRICTIONAL.md): written by Tushar, committed in [`b0e549d`](https://github.com/tushar-patel28/agent-proving-ground/commit/b0e549d) |
 
-The full table is in [docs/08-artifact.md, "Where each required part lives"](docs/08-artifact.md#where-each-required-part-lives). Every manual command, with its expected output, is in [docs/08, "Commands, in order"](docs/08-artifact.md#commands-in-order).
+The code-level map of each part is in [docs/08-artifact.md, "Where each required part lives"](docs/08-artifact.md#where-each-required-part-lives). Every manual command, with its expected output, is in [docs/08, "Commands, in order"](docs/08-artifact.md#commands-in-order).
 
 ### Results and what was not tested
 
@@ -438,7 +438,7 @@ The full table is in [docs/08-artifact.md, "Where each required part lives"](doc
 Each change has a row in the [PLAN.md decision log](PLAN.md#decision-log).
 
 - **Go** (D1): the whole platform is in Go. The pitch film was resubmitted with the Go stack on Oct 22, 2026.
-- **kind from the start** (D16, D27): the pitch brief planned plain Docker first. Task 001 ran on kind on Nov 12, so kind is the only sandbox. No Docker sandbox was written; Docker only builds the image.
+- **kind from the start** (D16, D27): the pitch brief planned plain Docker first. Task 001 ran on kind on Nov 12, so kind is the only sandbox. No Docker sandbox was written; Docker builds the image and runs the kind node.
 - **Claude Code wrote the agent loop** (D14): the pitch said it would be hand-written. The Anthropic Go SDK is unchanged.
 - **Added tools** (D15): `apg compare`, `apg show`, the denied column, [FAILURES.md](FAILURES.md), and `demo.sh`.
 - **The controlled failure is P2, not P1** (D32): the egress gap after the pod is Ready replaced P1, "the agent edits or deletes the test file". Test edits are allowed, and the checks still catch them by hash. The checks are unchanged.

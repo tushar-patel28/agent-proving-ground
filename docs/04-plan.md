@@ -1,7 +1,7 @@
 # 04 — Plan of one run
 
 Drafted by Claude Code, reviewed by Tushar
-Date: Dec 11, 2026
+Date: Dec 11, 2026; updated Dec 16, 2026 (State; last full run) and Dec 17, 2026 (T7.6 link check)
 
 This is the packet's plan for one run of the system, from loading the task contract to exporting a patch (or not). It is not [PLAN.md](../PLAN.md), the build plan. It lists:
 - each step and what it depends on
@@ -14,7 +14,7 @@ Each claim carries one of the labels used in [docs/07](07-evidence.md) and [docs
 - **model output:** a real run with `claude-haiku-5-5`
 - **human observation:** Tushar saw it himself
 
-Tests named here are in the repo and pass in `go test ./...`. The latest saved full run is from Dec 12, 2026, on cluster "apg", at `1aa1380` plus the then-uncommitted T7.1 changes: `ok` for all 10 packages ([evidence/build/20261212-full-suite-apg.txt](../evidence/build/20261212-full-suite-apg.txt); [docs/08](08-artifact.md), "Full test suite"). Tests that use a fake client or fake sandbox are *fixture output*. They show the code path, not a real run. Where a path was never seen in a real run, the doc says so.
+Tests named here are in the repo and pass in `go test ./...`. The latest saved full run is from Dec 12, 2026, on cluster "apg", at `1aa1380` plus the then-uncommitted T7.1 changes: `ok` for all 10 packages ([evidence/build/20261212-full-suite-apg.txt](../evidence/build/20261212-full-suite-apg.txt); [docs/08](08-artifact.md), "Full test suite"). That is the latest full run saved in `evidence/build/`. A later one, on Dec 13 at `6dffcf8` in a fresh clone, is in the T7.2 session ([evidence/fresh-clone/20261213-t72-session.txt](../evidence/fresh-clone/20261213-t72-session.txt); [docs/08, "Fresh clone (T7.2)"](08-artifact.md#fresh-clone-t72)). Tests that use a fake client or fake sandbox are *fixture output*. They show the code path, not a real run. Where a path was never seen in a real run, the doc says so.
 
 ## Scope
 
@@ -130,7 +130,7 @@ The fixed list is in [internal/trace/trace.go](../internal/trace/trace.go). `Tes
 | `error` | a harness failure (see "Harness errors") | **no** | FAIL | `TestEachExitReason/error`, `TestInterruptIsAnError` | no |
 | `gate_refused`, `gate_deferred` | never set: the gate's outcome goes in the trace's `gate` section, so `exit_reason` keeps the loop's reason (D23) | — | — | `TestEveryPlanExitReasonIsValid` (on the list) | — |
 
-The loop's own stop, `loop_stop` in the trace, is one of `end_turn`, `max_tokens`, `refusal`, `limit` or `check_passed` ([internal/loop/loop.go](../internal/loop/loop.go)). In the 137 committed traces (Dec 12, 2026): `check_passed` 89, `end_turn` 35, `limit` 11; the 13 v0 traces have no `loop_stop`. `max_tokens` and `refusal` were not seen.
+The loop's own stop, `loop_stop` in the trace, is one of `end_turn`, `max_tokens`, `refusal`, `limit` or `check_passed` ([internal/loop/loop.go](../internal/loop/loop.go)). In the 137 committed traces (Dec 12, 2026): `check_passed` 89, `end_turn` 35, `limit` 11; the 2 `--no-agent` traces (v0, Nov 12) have no `loop_stop`. `max_tokens` and `refusal` were not seen.
 
 ### Denied calls and the violation limit
 
@@ -195,7 +195,7 @@ A usage error or a bad contract exits 2 before any pod starts, and writes no tra
 - **The workspace fingerprint:** the SHA-256 fingerprint of `/workspace` after the last step or check (`Checker.last`). `Baseline` sets it after setup, and `AfterStep` compares against it to decide whether the check runs. In [internal/stop/stop.go](../internal/stop/stop.go).
 - **The message history:** `messages` in `loop.Run` holds the whole conversation: the task message, then each model reply and tool result. Each request resends all of it. In [internal/loop/loop.go](../internal/loop/loop.go).
 - **The budget counters:** `budget.Used` (steps, input and output tokens, estimated cost, denied calls), checked against `Limits` before every model call. In [internal/budget/budget.go](../internal/budget/budget.go), updated in `loop.Run`.
-- **The trace:** built in memory during the run, with commands appended as they run (`rec` in `runTask`). It is written once at the end by `trace.Write`. In [cmd/apg/main.go](../cmd/apg/main.go) and [internal/trace/trace.go](../internal/trace/trace.go).
+- **The trace:** built in memory during the run, with commands appended as they run (`rec` in `runTaskWith`). It is written once at the end by `trace.Write`. In [cmd/apg/main.go](../cmd/apg/main.go) and [internal/trace/trace.go](../internal/trace/trace.go).
 - **The gate's diff hash:** `gate.diff_sha256`, the SHA-256 of the exact diff bytes shown. On approve, the diff is rebuilt and its hash must match before anything is written. In [internal/gate/gate.go](../internal/gate/gate.go).
 
 **What persists after a run**
