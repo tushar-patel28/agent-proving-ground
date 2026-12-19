@@ -367,7 +367,7 @@ INFO7375 final project, Fall 2026, by Tushar Patel. The rest of this section use
 
 ### Where each required part lives
 
-A map of the assignment, in its own wording, to where each item is in the repo. "Not yet" names the task in [PLAN.md](PLAN.md#phase-7--ship-readiness-dec-10--dec-15) that will add it.
+A map of the assignment, in its own wording, to where each item is in the repo.
 
 **The five "agentic" requirements**
 
@@ -402,7 +402,7 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | An evaluation that can say no: held-out cases set aside before tuning, at least five deliberate failure cases, an honest statement of what the sample can and cannot show | [docs/07, "The dev / held-out split (T3.2)"](docs/07-evidence.md#the-dev--held-out-split-t32); the failure cases in [tasks/README.md](tasks/README.md) and [docs/09, "The deliberate failure cases"](docs/09-audit-note.md#the-deliberate-failure-cases-012016); [docs/07, "Honest limits (T5.2)"](docs/07-evidence.md#honest-limits-t52) |
 | A controlled failure: written down first, triggered on purpose, caught by an independent check, reviewed recovery | [docs/06-premortem.md](docs/06-premortem.md) (P2); [docs/t6-prediction.md](docs/t6-prediction.md); [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2) and ["Controlled-failure test after D35"](docs/07-evidence.md#controlled-failure-test-after-d35-p2-rerun); [FAILURES.md F4](FAILURES.md#f4-egress-is-open-for-a-moment-after-the-pod-is-ready-premortem-p2) |
 | The three devices: the gate (contract and tests written before implementation), the sign-off, the driver's seat | [docs/sign-off.md, "The gate"](docs/sign-off.md#1-the-gate), ["The sign-off"](docs/sign-off.md#2-the-sign-off), ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); [docs/05, "The build gates"](docs/05-gates.md#the-build-gates) |
-| The stranger run (STRANGER-RUN.md) and the demo (5 min or less) | Stranger run: [STRANGER-RUN.md](STRANGER-RUN.md) (Dec 18, 2026). Demo: Not yet (T7.4). |
+| The stranger run (STRANGER-RUN.md) and the demo (5 min or less) | Stranger run: [STRANGER-RUN.md](STRANGER-RUN.md) (Dec 18, 2026). Demo: [DEMO.md](DEMO.md) (4:42, recorded Dec 19, 2026). |
 
 **The six "Implementation and explanation" criteria**
 
@@ -413,7 +413,7 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | 3. Control: the human gate bound to what the approver saw, the data boundary, the action-surface map, ownership and the things it must never do (30) | [docs/05, "The run gate"](docs/05-gates.md#the-run-gate); [docs/02-data-boundary.md](docs/02-data-boundary.md); [docs/03-action-surface-map.md](docs/03-action-surface-map.md); [docs/01, "Who owns it"](docs/01-brief.md#who-owns-it); [docs/03, "What it must never do"](docs/03-action-surface-map.md#what-it-must-never-do) |
 | 4. The controlled failure and the audit: predicted first, triggered, caught by an independent check, recovered with review; the audit note and the Gap Account (20) | [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2) and ["Controlled-failure test after D35"](docs/07-evidence.md#controlled-failure-test-after-d35-p2-rerun); [docs/09, "Reviewer's findings"](docs/09-audit-note.md#reviewers-findings), ["Judgments"](docs/09-audit-note.md#judgments-tushar) and ["Gap Account"](docs/09-audit-note.md#gap-account) |
 | 5. Packet integrity and the decision: ten linked documents whose links hold, the sign-off with real "Not checked" entries, the driver's seat, and an evidence-based ship / narrow / defer / stop decision (15) | [Packet index](#packet-index); link check: done Dec 17, 2026, in `5e7d3ba` (T7.6, [evidence/link-check/20261217-t76.txt](evidence/link-check/20261217-t76.txt)); [docs/sign-off.md, "Not checked"](docs/sign-off.md#not-checked) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); ship / narrow / defer / stop: [docs/10, "My decision"](docs/10-transfer-reflection.md#3-my-decision--narrow-the-submission-and-keep-building) |
-| 6. The demo and the stranger run: the recording shows what it claims; a README that survives a stranger (15) | Recording: Not yet (T7.4). Stranger run: [STRANGER-RUN.md](STRANGER-RUN.md) (Dec 18, 2026). |
+| 6. The demo and the stranger run: the recording shows what it claims; a README that survives a stranger (15) | Recording: [DEMO.md](DEMO.md) ([YouTube, unlisted](https://youtu.be/ESZ0XKjhW4E), 4:42). Stranger run: [STRANGER-RUN.md](STRANGER-RUN.md) (Dec 18, 2026). |
 
 **Required files**
 
@@ -424,7 +424,7 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | The code and tests | [`cmd/apg/`](cmd/apg/), [`internal/`](internal/), [`contracts/`](contracts/), [`scripts/`](scripts/), [`tasks/`](tasks/); tests are the `*_test.go` files beside the code ([Check it without Docker or an API key](#check-it-without-docker-or-an-api-key)) |
 | Saved evidence and raw outputs | [`evidence/`](evidence/) (traces, patches, isolation, controlled failure, build, demo, fresh clone, stranger run, compare); [`results/eval-log.jsonl`](results/eval-log.jsonl) and [`results/EVAL-LOG.md`](results/EVAL-LOG.md) |
 | STRANGER-RUN.md | [STRANGER-RUN.md](STRANGER-RUN.md) |
-| The recording, with its link, filename and SHA-256 (MP4 not in GitHub) | Not yet (T7.4) |
+| The recording, with its link, filename and SHA-256 (MP4 not in GitHub) | [DEMO.md](DEMO.md): [YouTube, unlisted](https://youtu.be/ESZ0XKjhW4E); `Patel_Tushar_INFO7375_demo.mov`, SHA-256 `720b24cd4aecfedee224da6175e666760cebd68b97fc95f39e6e0c4ef4ceb8ab`. The video file is not in the repo. |
 | SOURCES.md (what was used, what Tushar wrote, what Claude contributed, third-party licenses) | [SOURCES.md](SOURCES.md): ["Tools used"](SOURCES.md#tools-used), ["Runtime pieces"](SOURCES.md#runtime-pieces), with licenses checked Dec 17, 2026; ["Models"](SOURCES.md#models); ["What Tushar wrote or did"](SOURCES.md#what-tushar-wrote-or-did); ["What Claude contributed"](SOURCES.md#what-claude-contributed); ["Course sources"](SOURCES.md#course-sources) |
 | FRICTIONAL.md | [FRICTIONAL.md](FRICTIONAL.md): written by Tushar, committed in [`b0e549d`](https://github.com/tushar-patel28/agent-proving-ground/commit/b0e549d) |
 
@@ -477,6 +477,8 @@ Each change has a row in the [PLAN.md decision log](PLAN.md#decision-log).
 | [FAILURES.md](FAILURES.md) | Failures found in review and during the build |
 | [SOURCES.md](SOURCES.md) | Tools, models and sources used |
 | [FRICTIONAL.md](FRICTIONAL.md) | The author's own log of friction during the build |
+| [STRANGER-RUN.md](STRANGER-RUN.md) | The run by someone who did not help build the project |
+| [DEMO.md](DEMO.md) | The demo recording: link, filename, SHA-256 and what it shows |
 | [docs/sign-off.md](docs/sign-off.md) | The sign-off (what was checked, not checked, and not claimed) and the driver's-seat table |
 
 Other references: [docs/trace-schema.md](docs/trace-schema.md) (every trace field), [tasks/README.md](tasks/README.md) (the 16 tasks), and [PLAN.md](PLAN.md) (the build plan and decision log).

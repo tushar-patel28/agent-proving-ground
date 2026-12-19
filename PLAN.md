@@ -14,9 +14,9 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 
 ## Current status
 
-- **Phase:** 7 — Ship readiness
-- **Next task:** T7.4
-- **Last updated:** Dec 18, 2026
+- **Phase:** 8 — Submit
+- **Next task:** T8.2
+- **Last updated:** Dec 19, 2026
 
 ---
 
@@ -396,7 +396,8 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
    - **Stuck:** setting the API key. He copied the Console's example command with the key; Tushar helped him find it and retype the export. README Setup step 2 now says to copy only the key and how to check it.
    - **Not recorded:** start and end times (so the first run is still untimed), and what he looked at before approving. His point about running your own agent is deferred (docs/10, section 3).
    - **Evidence:** [STRANGER-RUN.md](STRANGER-RUN.md); evidence/stranger-run/ (demo and show transcripts); trace and approved patch copied to evidence/traces/ and evidence/patches/ (patch SHA-256 equals the trace's `gate.diff_sha256`).
-4. **T7.4 Demo:** 5 minutes or less, showing the loop, tools, and gate. Record its filename and SHA-256. Keep the MP4 out of GitHub.
+4. **T7.4 Demo** ✅ Done Dec 19: 5 minutes or less, showing the loop, tools, and gate. Record its filename and SHA-256. Keep the MP4 out of GitHub.
+   - **Recording:** `Patel_Tushar_INFO7375_demo.mov`, 4:42, recorded Dec 19, 2026 with OBS, narrated by Tushar. SHA-256 `720b24cd4aecfedee224da6175e666760cebd68b97fc95f39e6e0c4ef4ceb8ab`; [YouTube, unlisted](https://youtu.be/ESZ0XKjhW4E). The file is not in the repo. Details: [DEMO.md](DEMO.md).
 5. **T7.5 Sign-off and driver's seat** ✅ Done Dec 16: what you checked, how, real "Not checked" entries, what you are not claiming. A driver's-seat table: what Claude Code did, what you did, and why.
    - **File:** [docs/sign-off.md](docs/sign-off.md), linked from the README's "Where each required part lives" and "Packet index". Drafted by Claude Code from the repo's evidence; the decision and the "why" column are Tushar's own words. Signed by Tushar, Dec 16, 2026.
    - **Stale lines fixed first** in `bad4aa5`: the D35 test run (docs/07, the T6.1 tick), the latest full-suite run (docs/04), the Gap Account label (docs/09).
