@@ -15,7 +15,7 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 ## Current status
 
 - **Phase:** 8 — Submit
-- **Next task:** T8.6, then T8.4
+- **Next task:** a new tag and a course re-sync, then T8.4
 - **Last updated:** Dec 19, 2026
 - **Review:** Tushar read the drafted packet files before approving them; the checks he did not repeat himself are under "Not checked" in [docs/sign-off.md](docs/sign-off.md#not-checked) (Dec 19, 2026).
 
@@ -422,8 +422,10 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
    - **Sync:** `git archive v1.0` copied into `fall-2026/tushar-p/final-project/` (tracked files only, so no `.git`, caches, binaries, `.env`, `traces/` or `out/`); the folder matched the archive exactly before the README note was added. Course repo commit `f639c2fe`, "Final sync from agent-proving-ground@v1.0 (8d0cbdd)", pushed. This PLAN.md update came after v1.0, so the course copy's PLAN.md does not show it.
 4. **T8.4** Build `Patel_Tushar_INFO7375_FinalProject.zip` from that course folder.
 5. **T8.5** Submit on Canvas with the course repo folder link, the commit hash, your repo link and tag, and the run instructions.
-6. **T8.6** Mock grading review corrections (follow-up, added Dec 19): the fixes from a mock grading review of `v1.0`. They cover task authorship, the dated trace counts, the demo run's trace and patch in `evidence/`, Tushar's judgment and evidence on each audit finding (docs/09), the decision and stranger-run text in docs/10, how Tushar reviewed the drafted files, and the stranger run (his permission to be named, his feedback paraphrased, the terminal identifiers removed from the transcripts). Commit as `T8.6: address mock grading review`.
-   - **Before T8.4 and T8.5:** Tushar re-signs docs/sign-off.md; a new tag; a re-sync to the course folder, filling in the tag and commit in the course README's `final-project/` row.
+6. **T8.6** ✅ Done Dec 19: Mock grading review corrections (follow-up, added Dec 19): the fixes from a mock grading review of `v1.0`. They cover task authorship, the dated trace counts, the demo run's trace and patch in `evidence/`, Tushar's judgment and evidence on each audit finding (docs/09), the decision and stranger-run text in docs/10, how Tushar reviewed the drafted files, and the stranger run (his permission to be named, his feedback paraphrased, the terminal identifiers removed from the transcripts). Commit as `T8.6: address mock grading review`.
+   - **Commits:** `67ef02e` (the corrections; it also took in Tushar's re-signature, although its message says the signature was unchanged) and the commit that records the re-signing.
+   - **Re-signed:** Tushar re-signed docs/sign-off.md on Dec 19, 2026 (first signed Dec 16).
+   - **Before T8.4 and T8.5:** a new tag; a re-sync to the course folder, filling in the tag and commit in the course README's `final-project/` row.
 
 **Milestone M8:** submitted.
 

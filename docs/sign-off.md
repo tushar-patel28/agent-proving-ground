@@ -1,7 +1,7 @@
 # Sign-off and driver's seat
 
 *Drafted by Claude Code from the repo's evidence and reviewed by Tushar. The decision and the 'Why that part stays Tushar's' column are Tushar's own words.*
-Date: Dec 16, 2026; links corrected Dec 17, 2026 (T7.6 link check); "Not checked" and "What I am not claiming" updated Dec 18, 2026 after the stranger run (T7.3). Tushar updated the decision paragraph on Dec 18, 2026, after the stranger run (T7.3); the signature stays as it was. On Dec 19, 2026, item 11, the Gap Account row, the "Review of the project" row and the lines on how Tushar reviewed the drafted files were updated; the signature is still the Dec 16 one, until Tushar re-signs.
+Date: Dec 16, 2026; links corrected Dec 17, 2026 (T7.6 link check); "Not checked" and "What I am not claiming" updated Dec 18, 2026 after the stranger run (T7.3). Tushar updated the decision paragraph on Dec 18, 2026, after the stranger run (T7.3); the signature stays as it was. On Dec 19, 2026, item 11, the Gap Account row, the "Review of the project" row and the lines on how Tushar reviewed the drafted files were updated; Tushar re-signed the decision on Dec 19, 2026, after reviewing the final text; the Dec 16 signature stays as the original.
 
 This doc has three parts: the build gate, Tushar's sign-off, and a table of who did what (the driver's seat). Each claim links its evidence. Labels as in [docs/07](07-evidence.md): *code inspection*, *fixture output*, *model output*, *human observation*.
 
