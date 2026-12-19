@@ -15,7 +15,7 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 ## Current status
 
 - **Phase:** 8 — Submit
-- **Next task:** T8.2
+- **Next task:** T8.4
 - **Last updated:** Dec 19, 2026
 
 ---
@@ -415,8 +415,10 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 
 1. **T8.1** ✅ Done Dec 18: Finish `SOURCES.md` and `docs/10-transfer-reflection.md` (ship / narrow / defer / stop, with reasons). Finish `FRICTIONAL.md` in your own words.
    - **Commits:** SOURCES.md `db62598`; FRICTIONAL.md `b0e549d`; docs/10 `548fdcf` (draft) and `fb83f22` (stranger-run line). docs/10 is final; the README's "draft" marks for it were removed.
-2. **T8.2** Tag `v1.0` in the public repo.
-3. **T8.3** Final sync: run the Course repo sync steps from the `v1.0` tag. Add your repo link, tag, and commit hash to the course folder's README. Commit and push.
+2. **T8.2** ✅ Done Dec 19: Tag `v1.0` in the public repo.
+   - **Tag:** `v1.0` (annotated) on `8d0cbdd` (T7.4: demo recording), pushed to GitHub.
+3. **T8.3** ✅ Done Dec 19: Final sync: run the Course repo sync steps from the `v1.0` tag. Add your repo link, tag, and commit hash to the course folder's README. Commit and push.
+   - **Sync:** `git archive v1.0` copied into `fall-2026/tushar-p/final-project/` (tracked files only, so no `.git`, caches, binaries, `.env`, `traces/` or `out/`); the folder matched the archive exactly before the README note was added. Course repo commit `f639c2fe`, "Final sync from agent-proving-ground@v1.0 (8d0cbdd)", pushed. This PLAN.md update came after v1.0, so the course copy's PLAN.md does not show it.
 4. **T8.4** Build `Patel_Tushar_INFO7375_FinalProject.zip` from that course folder.
 5. **T8.5** Submit on Canvas with the course repo folder link, the commit hash, your repo link and tag, and the run instructions.
 
@@ -509,3 +511,5 @@ None.
 | M4 | Nov 17 | Isolation tests pass, results saved (T4.1: every pod limit held from inside a real kind pod, with the pids limit D28 and the disk caps D29; evidence/isolation/20261117-isolation.txt and 20261117-isolation-d29.txt); synced to the course folder | course repo commit 1fe748fa (from agent-proving-ground@e95e947) |
 | M5 | Nov 18 | Comparison results saved, limits written (T5.2: docs/07 "Honest limits (T5.2)" and Tushar's review of the 40 held-out PASS diffs; T5.3: `apg compare` on the T5.1 data, evidence/compare/20261118-t51-a-vs-b.txt); synced to the course folder | course repo commit e6ea0bd1 (from agent-proving-ground@ade1992) |
 | M6 | Dec 12 | Controlled failure done, 9 of 10 packet docs drafted (T6.1: premortem P2 triggered and caught, evidence/controlled-failure/20261210T043841Z-p2.txt; T6.2: docs 03, 04, 05, 08, 09, the review at fec8f39, findings #1–#13 fixed in D33–D38, runs after the fixes in docs/07); synced to the course folder | course repo commit ba995672 (from agent-proving-ground@9ff89e9) |
+| M7 | Dec 19 | Ship-ready (T7.1–T7.6): README and demo.sh; fresh clone (T7.2); a stranger ran it from the README (T7.3, STRANGER-RUN.md); demo recorded (T7.4, DEMO.md); sign-off (T7.5); link check (T7.6). Synced in the final sync | course repo commit f639c2fe (from agent-proving-ground@8d0cbdd, tag v1.0) |
+| M8 | Dec 19 | Final sync from tag v1.0 (T8.1–T8.3). Not yet "submitted": the zip (T8.4) and the Canvas submission (T8.5) are still to do | course repo commit f639c2fe (from agent-proving-ground@8d0cbdd, tag v1.0) |
