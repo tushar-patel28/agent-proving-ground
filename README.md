@@ -392,7 +392,7 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | 7 evidence | [docs/07-evidence.md](docs/07-evidence.md) |
 | 8 artifact | [docs/08-artifact.md](docs/08-artifact.md) |
 | 9 audit-note | [docs/09-audit-note.md](docs/09-audit-note.md) |
-| 10 transfer-reflection | [docs/10-transfer-reflection.md](docs/10-transfer-reflection.md) (draft; the stranger-run line is added after T7.3) |
+| 10 transfer-reflection | [docs/10-transfer-reflection.md](docs/10-transfer-reflection.md) |
 
 **What the system must demonstrate**
 
@@ -412,7 +412,7 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | 2. Evaluation: a held-out set, at least five deliberate failure cases, honest limits, claims no stronger than the evidence (30) | [docs/07, "Held-out results (T5.1)"](docs/07-evidence.md#held-out-results-t51) and ["Honest limits (T5.2)"](docs/07-evidence.md#honest-limits-t52); [docs/09, "The deliberate failure cases"](docs/09-audit-note.md#the-deliberate-failure-cases-012016); [docs/sign-off.md, "What I am not claiming"](docs/sign-off.md#what-i-am-not-claiming) |
 | 3. Control: the human gate bound to what the approver saw, the data boundary, the action-surface map, ownership and the things it must never do (30) | [docs/05, "The run gate"](docs/05-gates.md#the-run-gate); [docs/02-data-boundary.md](docs/02-data-boundary.md); [docs/03-action-surface-map.md](docs/03-action-surface-map.md); [docs/01, "Who owns it"](docs/01-brief.md#who-owns-it); [docs/03, "What it must never do"](docs/03-action-surface-map.md#what-it-must-never-do) |
 | 4. The controlled failure and the audit: predicted first, triggered, caught by an independent check, recovered with review; the audit note and the Gap Account (20) | [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2) and ["Controlled-failure test after D35"](docs/07-evidence.md#controlled-failure-test-after-d35-p2-rerun); [docs/09, "Reviewer's findings"](docs/09-audit-note.md#reviewers-findings), ["Judgments"](docs/09-audit-note.md#judgments-tushar) and ["Gap Account"](docs/09-audit-note.md#gap-account) |
-| 5. Packet integrity and the decision: ten linked documents whose links hold, the sign-off with real "Not checked" entries, the driver's seat, and an evidence-based ship / narrow / defer / stop decision (15) | [Packet index](#packet-index); link check: done Dec 17, 2026, in `5e7d3ba` (T7.6, [evidence/link-check/20261217-t76.txt](evidence/link-check/20261217-t76.txt)); [docs/sign-off.md, "Not checked"](docs/sign-off.md#not-checked) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); ship / narrow / defer / stop: [docs/10, "My decision"](docs/10-transfer-reflection.md#3-my-decision--narrow-the-submission-and-keep-building) (draft) |
+| 5. Packet integrity and the decision: ten linked documents whose links hold, the sign-off with real "Not checked" entries, the driver's seat, and an evidence-based ship / narrow / defer / stop decision (15) | [Packet index](#packet-index); link check: done Dec 17, 2026, in `5e7d3ba` (T7.6, [evidence/link-check/20261217-t76.txt](evidence/link-check/20261217-t76.txt)); [docs/sign-off.md, "Not checked"](docs/sign-off.md#not-checked) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); ship / narrow / defer / stop: [docs/10, "My decision"](docs/10-transfer-reflection.md#3-my-decision--narrow-the-submission-and-keep-building) |
 | 6. The demo and the stranger run: the recording shows what it claims; a README that survives a stranger (15) | Recording: Not yet (T7.4). Stranger run: [STRANGER-RUN.md](STRANGER-RUN.md) (Dec 18, 2026). |
 
 **Required files**
@@ -473,7 +473,7 @@ Each change has a row in the [PLAN.md decision log](PLAN.md#decision-log).
 | [docs/07-evidence.md](docs/07-evidence.md) | What ran, with labels, and its limits |
 | [docs/08-artifact.md](docs/08-artifact.md) | How to run it, command by command |
 | [docs/09-audit-note.md](docs/09-audit-note.md) | Predictions, the reviewer's findings, judgments, failed cases, and the Gap Account |
-| [docs/10-transfer-reflection.md](docs/10-transfer-reflection.md) | What to hand to an agent, what to keep doing yourself, and the ship / narrow / defer / stop decision (draft) |
+| [docs/10-transfer-reflection.md](docs/10-transfer-reflection.md) | What to hand to an agent, what to keep doing yourself, and the ship / narrow / defer / stop decision |
 | [FAILURES.md](FAILURES.md) | Failures found in review and during the build |
 | [SOURCES.md](SOURCES.md) | Tools, models and sources used |
 | [FRICTIONAL.md](FRICTIONAL.md) | The author's own log of friction during the build |

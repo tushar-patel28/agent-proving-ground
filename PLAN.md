@@ -412,7 +412,8 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
 
 ## Phase 8 — Submit (Dec 16 – Fri Dec 18; Dec 19–20 buffer)
 
-1. **T8.1** Finish `SOURCES.md` and `docs/10-transfer-reflection.md` (ship / narrow / defer / stop, with reasons). Finish `FRICTIONAL.md` in your own words.
+1. **T8.1** ✅ Done Dec 18: Finish `SOURCES.md` and `docs/10-transfer-reflection.md` (ship / narrow / defer / stop, with reasons). Finish `FRICTIONAL.md` in your own words.
+   - **Commits:** SOURCES.md `db62598`; FRICTIONAL.md `b0e549d`; docs/10 `548fdcf` (draft) and `fb83f22` (stranger-run line). docs/10 is final; the README's "draft" marks for it were removed.
 2. **T8.2** Tag `v1.0` in the public repo.
 3. **T8.3** Final sync: run the Course repo sync steps from the `v1.0` tag. Add your repo link, tag, and commit hash to the course folder's README. Commit and push.
 4. **T8.4** Build `Patel_Tushar_INFO7375_FinalProject.zip` from that course folder.
