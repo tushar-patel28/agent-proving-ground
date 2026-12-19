@@ -19,4 +19,4 @@ After submission, I want to turn APG into a tool anyone can use to monitor and e
 
 *Evidence:* the T7.2 fresh-clone run ([docs/08, "Fresh clone (T7.2)"](08-artifact.md#fresh-clone-t72)). The 70 held-out runs ([docs/07, "Held-out results (T5.1)"](07-evidence.md#held-out-results-t51)), on the 7 held-out tasks of the frozen split ([docs/07, "The dev / held-out split (T3.2)"](07-evidence.md#the-dev--held-out-split-t32); [tasks/README.md](../tasks/README.md)), with their traces in `evidence/traces/`. The 011 finding ([docs/07, "Review of the 40 held-out PASS diffs (T5.2)"](07-evidence.md#review-of-the-40-held-out-pass-diffs-t52); [FAILURES.md F2](../FAILURES.md#f2-passing-fixes-that-miss-documented-behaviour-the-tests-dont-cover-011)).
 
-**Stranger run (T7.3):** TUSHAR TO ADD AFTER THE RUN.
+**Stranger run (T7.3):** The stranger run showed that the project is easy to set up and run and understand with the help of the README, apart from the API key step, where he needed my help. But its scope is a bit limited for now, and can be expanded in the future.

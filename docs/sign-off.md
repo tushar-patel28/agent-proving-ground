@@ -1,7 +1,7 @@
 # Sign-off and driver's seat
 
 *Drafted by Claude Code from the repo's evidence. The decision and the 'Why that part stays Tushar's' column are Tushar's own words.*
-Date: Dec 16, 2026; links corrected Dec 17, 2026 (T7.6 link check); "Not checked" and "What I am not claiming" updated Dec 18, 2026 after the stranger run (T7.3). The decision is unchanged.
+Date: Dec 16, 2026; links corrected Dec 17, 2026 (T7.6 link check); "Not checked" and "What I am not claiming" updated Dec 18, 2026 after the stranger run (T7.3). Tushar updated the decision paragraph on Dec 18, 2026, after the stranger run (T7.3); the signature stays as it was.
 
 This doc has three parts: the build gate, Tushar's sign-off, and a table of who did what (the driver's seat). Each claim links its evidence. Labels as in [docs/07](07-evidence.md): *code inspection*, *fixture output*, *model output*, *human observation*.
 
@@ -112,7 +112,7 @@ Taken from the README's ["What we found"](../README.md#what-we-found) and ["Resu
 
 **Signed**
 
-I’m comfortable submitting Agent Proving Ground as a course prototype. I exercised the approval and refusal paths in a real terminal, reviewed all 40 held-out PASS diffs, and followed the demo instructions from a fresh clone on my Mac. Those checks are enough for me to submit the artifact with the limits above. The held-out results apply to the original image, the rewritten README still needs a fresh-clone check, and the fixes after the audit still need independent review.
+I’m comfortable submitting Agent Proving Ground as a course prototype. I exercised the approval and refusal paths in a real terminal, reviewed all 40 held-out PASS diffs, and followed the demo instructions from a fresh clone on my Mac. Those checks are enough for me to submit the artifact with the limits above. The held-out results apply to the original image, the rewritten README has now been followed by a stranger from a fresh clone, though before the step 2 key fix, and the fixes after the audit still need independent review.
 
 **Signed:** Tushar Patel, Dec 16, 2026.
 
