@@ -35,7 +35,7 @@ The program that runs all of this is called `apg` (the "harness"). Its code is i
 
 ## Setup
 
-Tested only on **macOS 27.2.1 on Apple silicon (arm64)**. The full demo has not been tried on Linux, Intel Macs or Windows. Only the build and the tests that need no containers ran on Linux, in a container on the same Mac ([Check it without Docker or an API key](#check-it-without-docker-or-an-api-key)).
+Tested on **macOS 27.2.1 on Apple silicon (arm64)**. The demo also ran once on a second Mac (macOS 26.3.3, arm64), in the [stranger run](STRANGER-RUN.md). The full demo has not been tried on Linux, Intel Macs or Windows. Only the build and the tests that need no containers ran on Linux, in a container on the same Mac ([Check it without Docker or an API key](#check-it-without-docker-or-an-api-key)).
 
 ### 1. Install the tools
 
@@ -53,7 +53,7 @@ Tested only on **macOS 27.2.1 on Apple silicon (arm64)**. The full demo has not 
   brew install go kind kubectl
   ```
 
-  Homebrew installs its current versions, not exactly the tested ones. On Dec 13, 2026 that meant Go 1.27.5, kind 0.33.0 and kubectl 1.37.4, which have not been tested here. On the test Mac, kind and kubectl came from Homebrew, and Go came from the installer at [go.dev/dl](https://go.dev/dl/).
+  Homebrew installs its current versions, not exactly the tested ones. On Dec 13, 2026 that meant Go 1.27.5, kind 0.33.0 and kubectl 1.37.4. The test suite has not run with those versions. The [stranger run](STRANGER-RUN.md#the-machine) (Dec 18, 2026) ran the demo once with Go 1.27.5, Docker 29.1.3, kind 0.33.0 and kubectl 1.38.0. On the test Mac, kind and kubectl came from Homebrew, and Go came from the installer at [go.dev/dl](https://go.dev/dl/).
 
 You do not need Python. It runs inside the container.
 
@@ -63,7 +63,7 @@ You do not need Python. It runs inside the container.
 
 The agent is a Claude model, so a real run calls the Anthropic API.
 
-1. Create a key at [console.anthropic.com](https://console.anthropic.com/). The link now opens platform.claude.com.
+1. Create a key at [console.anthropic.com](https://console.anthropic.com/). The link now opens platform.claude.com. The Console shows the new key next to an example command. Copy only the key: it starts with `sk-ant-`.
 2. Set it in the terminal you will run the demo from:
 
    ```
@@ -71,6 +71,13 @@ The agent is a Claude model, so a real run calls the Anthropic API.
    ```
 
    This lasts until you close that terminal. Never put the key in a file in this repo.
+3. Check it:
+
+   ```
+   echo ${#ANTHROPIC_API_KEY}
+   ```
+
+   This prints the key's length, not the key. `0` means the key is not set.
 
 - **Cost:** one demo run cost about $0.001 (a tenth of a cent).
 - **Without a key** the demo still runs. It skips the agent and runs only the hidden tests on the untouched project. You will see FAIL, which is correct: nobody fixed the bug.
@@ -91,7 +98,7 @@ Run every command below from this folder.
 
 It checks your tools, builds `apg`, builds the sandbox image, creates a kind cluster named `apg`, loads the image into it, and runs task 001 once.
 
-- **First run:** a few minutes, mostly downloads: the Python base image and the kind node image (355 MB to download, 1.3 GB once unpacked). The exact time depends on your connection. It was not measured.
+- **First run:** a few minutes, mostly downloads: the Python base image and the kind node image (355 MB to download, 1.3 GB once unpacked). The exact time depends on your connection. It was not measured, either on the test Mac or in the [stranger run](STRANGER-RUN.md#what-was-not-recorded).
 - **Later runs:** about a minute or less. The image and the cluster are reused. On the test Mac, a run with the agent took 44 seconds, including creating the cluster; a run without a key, which reused the image and the cluster, took 9 seconds.
 
 Good to know:
@@ -391,11 +398,11 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 
 | Item | Where |
 |---|---|
-| Runs from a fresh clone, with exact commands and a toolchain list | [Setup](#setup), [Run it](#run-it); [docs/08, "Toolchain"](docs/08-artifact.md#toolchain) and ["Commands, in order"](docs/08-artifact.md#commands-in-order); the T7.2 run followed the T7.1 README ([docs/08, "Fresh clone (T7.2)"](docs/08-artifact.md#fresh-clone-t72)). The rewritten README from a fresh clone: Not yet (T7.3). |
+| Runs from a fresh clone, with exact commands and a toolchain list | [Setup](#setup), [Run it](#run-it); [docs/08, "Toolchain"](docs/08-artifact.md#toolchain) and ["Commands, in order"](docs/08-artifact.md#commands-in-order); the T7.2 run followed the T7.1 README ([docs/08, "Fresh clone (T7.2)"](docs/08-artifact.md#fresh-clone-t72)). The rewritten README from a fresh clone of `5e7d3ba`: followed by a stranger on his own Mac, Dec 18, 2026 ([STRANGER-RUN.md](STRANGER-RUN.md)). |
 | An evaluation that can say no: held-out cases set aside before tuning, at least five deliberate failure cases, an honest statement of what the sample can and cannot show | [docs/07, "The dev / held-out split (T3.2)"](docs/07-evidence.md#the-dev--held-out-split-t32); the failure cases in [tasks/README.md](tasks/README.md) and [docs/09, "The deliberate failure cases"](docs/09-audit-note.md#the-deliberate-failure-cases-012016); [docs/07, "Honest limits (T5.2)"](docs/07-evidence.md#honest-limits-t52) |
 | A controlled failure: written down first, triggered on purpose, caught by an independent check, reviewed recovery | [docs/06-premortem.md](docs/06-premortem.md) (P2); [docs/t6-prediction.md](docs/t6-prediction.md); [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2) and ["Controlled-failure test after D35"](docs/07-evidence.md#controlled-failure-test-after-d35-p2-rerun); [FAILURES.md F4](FAILURES.md#f4-egress-is-open-for-a-moment-after-the-pod-is-ready-premortem-p2) |
 | The three devices: the gate (contract and tests written before implementation), the sign-off, the driver's seat | [docs/sign-off.md, "The gate"](docs/sign-off.md#1-the-gate), ["The sign-off"](docs/sign-off.md#2-the-sign-off), ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); [docs/05, "The build gates"](docs/05-gates.md#the-build-gates) |
-| The stranger run (STRANGER-RUN.md) and the demo (5 min or less) | Stranger run: Not yet (T7.3). Demo: Not yet (T7.4). |
+| The stranger run (STRANGER-RUN.md) and the demo (5 min or less) | Stranger run: [STRANGER-RUN.md](STRANGER-RUN.md) (Dec 18, 2026). Demo: Not yet (T7.4). |
 
 **The six "Implementation and explanation" criteria**
 
@@ -405,8 +412,8 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | 2. Evaluation: a held-out set, at least five deliberate failure cases, honest limits, claims no stronger than the evidence (30) | [docs/07, "Held-out results (T5.1)"](docs/07-evidence.md#held-out-results-t51) and ["Honest limits (T5.2)"](docs/07-evidence.md#honest-limits-t52); [docs/09, "The deliberate failure cases"](docs/09-audit-note.md#the-deliberate-failure-cases-012016); [docs/sign-off.md, "What I am not claiming"](docs/sign-off.md#what-i-am-not-claiming) |
 | 3. Control: the human gate bound to what the approver saw, the data boundary, the action-surface map, ownership and the things it must never do (30) | [docs/05, "The run gate"](docs/05-gates.md#the-run-gate); [docs/02-data-boundary.md](docs/02-data-boundary.md); [docs/03-action-surface-map.md](docs/03-action-surface-map.md); [docs/01, "Who owns it"](docs/01-brief.md#who-owns-it); [docs/03, "What it must never do"](docs/03-action-surface-map.md#what-it-must-never-do) |
 | 4. The controlled failure and the audit: predicted first, triggered, caught by an independent check, recovered with review; the audit note and the Gap Account (20) | [docs/07, "Controlled failure (T6.1, premortem P2)"](docs/07-evidence.md#controlled-failure-t61-premortem-p2) and ["Controlled-failure test after D35"](docs/07-evidence.md#controlled-failure-test-after-d35-p2-rerun); [docs/09, "Reviewer's findings"](docs/09-audit-note.md#reviewers-findings), ["Judgments"](docs/09-audit-note.md#judgments-tushar) and ["Gap Account"](docs/09-audit-note.md#gap-account) |
-| 5. Packet integrity and the decision: ten linked documents whose links hold, the sign-off with real "Not checked" entries, the driver's seat, and an evidence-based ship / narrow / defer / stop decision (15) | [Packet index](#packet-index); link check: Not yet (T7.6); [docs/sign-off.md, "Not checked"](docs/sign-off.md#not-checked) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); ship / narrow / defer / stop: [docs/10, "My decision"](docs/10-transfer-reflection.md#3-my-decision--narrow-the-submission-and-keep-building) (draft) |
-| 6. The demo and the stranger run: the recording shows what it claims; a README that survives a stranger (15) | Recording: Not yet (T7.4). Stranger run: Not yet (T7.3). |
+| 5. Packet integrity and the decision: ten linked documents whose links hold, the sign-off with real "Not checked" entries, the driver's seat, and an evidence-based ship / narrow / defer / stop decision (15) | [Packet index](#packet-index); link check: done Dec 17, 2026, in `5e7d3ba` (T7.6, [evidence/link-check/20261217-t76.txt](evidence/link-check/20261217-t76.txt)); [docs/sign-off.md, "Not checked"](docs/sign-off.md#not-checked) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat); ship / narrow / defer / stop: [docs/10, "My decision"](docs/10-transfer-reflection.md#3-my-decision--narrow-the-submission-and-keep-building) (draft) |
+| 6. The demo and the stranger run: the recording shows what it claims; a README that survives a stranger (15) | Recording: Not yet (T7.4). Stranger run: [STRANGER-RUN.md](STRANGER-RUN.md) (Dec 18, 2026). |
 
 **Required files**
 
@@ -415,8 +422,8 @@ A map of the assignment, in its own wording, to where each item is in the repo. 
 | README.md (what it is, language, toolchain, exact commands, what ran, what did not) | [What this is](#what-this-is), [Install the tools](#1-install-the-tools), [Run it](#run-it), [What we found](#what-we-found), [Results and what was not tested](#results-and-what-was-not-tested) |
 | The ten-document packet | [Packet index](#packet-index) |
 | The code and tests | [`cmd/apg/`](cmd/apg/), [`internal/`](internal/), [`contracts/`](contracts/), [`scripts/`](scripts/), [`tasks/`](tasks/); tests are the `*_test.go` files beside the code ([Check it without Docker or an API key](#check-it-without-docker-or-an-api-key)) |
-| Saved evidence and raw outputs | [`evidence/`](evidence/) (traces, patches, isolation, controlled failure, build, demo, fresh clone, compare); [`results/eval-log.jsonl`](results/eval-log.jsonl) and [`results/EVAL-LOG.md`](results/EVAL-LOG.md) |
-| STRANGER-RUN.md | Not yet (T7.3) |
+| Saved evidence and raw outputs | [`evidence/`](evidence/) (traces, patches, isolation, controlled failure, build, demo, fresh clone, stranger run, compare); [`results/eval-log.jsonl`](results/eval-log.jsonl) and [`results/EVAL-LOG.md`](results/EVAL-LOG.md) |
+| STRANGER-RUN.md | [STRANGER-RUN.md](STRANGER-RUN.md) |
 | The recording, with its link, filename and SHA-256 (MP4 not in GitHub) | Not yet (T7.4) |
 | SOURCES.md (what was used, what Tushar wrote, what Claude contributed, third-party licenses) | [SOURCES.md](SOURCES.md): ["Tools used"](SOURCES.md#tools-used), ["Runtime pieces"](SOURCES.md#runtime-pieces), with licenses checked Dec 17, 2026; ["Models"](SOURCES.md#models); ["What Tushar wrote or did"](SOURCES.md#what-tushar-wrote-or-did); ["What Claude contributed"](SOURCES.md#what-claude-contributed); ["Course sources"](SOURCES.md#course-sources) |
 | FRICTIONAL.md | [FRICTIONAL.md](FRICTIONAL.md): written by Tushar, committed in [`b0e549d`](https://github.com/tushar-patel28/agent-proving-ground/commit/b0e549d) |
@@ -427,11 +434,13 @@ The code-level map of each part is in [docs/08-artifact.md, "Where each required
 
 - **Results:** the dev evals, the T5.1 held-out comparison of contracts A and B (70 runs), the review of the 40 held-out PASS diffs, the isolation tests and the controlled failure are all in [docs/07-evidence.md](docs/07-evidence.md), with labels. Read them with [the honest limits](docs/07-evidence.md#honest-limits-t52). The failures found in review are [FAILURES.md](FAILURES.md) F1–F3.
 - **Fresh clone (T7.2):** on Dec 13, 2026, Tushar cloned `6dffcf8` into a new folder and followed the T7.1 README. Before the run he deleted cluster "apg" and image `apg-sandbox:dev`. `demo.sh` created the cluster fresh, rebuilt the image from Docker's build cache (every layer `CACHED`; the same image config as the Dec 11 build), and ran task 001. He answered the gate `approve`. Result: `001  PASS  steps=5  reason=check_passed  gate=approved  trace=traces/20261214T034743Z-8be0a34b.json`. `go test ./...` in the clone was `ok` for all 10 packages. Already present: the tools, the build cache, the pinned Python base and kind node images, and the Go module cache, so the slow download path was not exercised. Because of this run, the README was rewritten for first-time readers. Details: [docs/08, "Fresh clone (T7.2)"](docs/08-artifact.md#fresh-clone-t72).
+- **Stranger run (T7.3):** on Dec 18, 2026, Harshit, a Northeastern student who did not help build the project, cloned `5e7d3ba` from GitHub and followed the rewritten README on his own Mac (macOS 26.3.3, arm64), with Tushar beside him. It was a first run on his Mac: demo.sh built `apg` and the sandbox image and created the cluster. He answered the gate `approve`. Result: `001  PASS  steps=4  reason=check_passed  gate=approved  trace=traces/20261219T041451Z-c860c163.json`. He got stuck setting the API key, so step 2 of Setup now says to copy only the key and how to check it. Start and end times were not recorded. Details: [STRANGER-RUN.md](STRANGER-RUN.md).
 - **Not tested:**
   - stops and gate outcomes seen only with fakes ([docs/04, "Not checked"](docs/04-plan.md#not-checked))
   - the open items from the Gap Account ([docs/09, "What is still open"](docs/09-audit-note.md#what-is-still-open))
-  - a run by someone who did not build the project (T7.3)
-  - any machine other than the author's Mac
+  - any machine other than the author's Mac, apart from one demo run on the stranger's Mac
+  - how long a first run on a new machine takes (the stranger run was not timed)
+  - the changed Setup step 2 (written after the stranger run)
 
 ### Changes since the pitch
 

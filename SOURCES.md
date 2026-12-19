@@ -83,6 +83,7 @@ Only what the repo records as his. Each item links its source.
 - **The Gap Account text**, his account ([docs/09, "Gap Account"](docs/09-audit-note.md#gap-account); [docs/sign-off.md](docs/sign-off.md#3-the-drivers-seat)).
 - **The sign-off decision and the "Why that part stays Tushar's" column** ([docs/sign-off.md](docs/sign-off.md), header; ["Decision"](docs/sign-off.md#decision) and ["The driver's seat"](docs/sign-off.md#3-the-drivers-seat)).
 - **The T7.2 fresh-clone run** and its terminal session ([evidence/fresh-clone/](evidence/fresh-clone/README.md)).
+- **The T7.3 stranger run:** run by Harshit, a Northeastern student who did not help build the project, on his own Mac on Dec 18, 2026, with Tushar beside him ([STRANGER-RUN.md](STRANGER-RUN.md)).
 - **The pitch film and its brief:** see the film's own `SOURCES.md` in the course repo (`fall-2026/tushar-p/final-project-film/SOURCES.md`).
 - **FRICTIONAL.md:** written by Tushar, committed in [`b0e549d`](https://github.com/tushar-patel28/agent-proving-ground/commit/b0e549d) (T8.1). That commit's `Co-Authored-By: Claude Opus 5.5` trailer records that Claude Code made the commit; the text is Tushar's.
 

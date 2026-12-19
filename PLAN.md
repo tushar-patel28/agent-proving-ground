@@ -15,8 +15,8 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 ## Current status
 
 - **Phase:** 7 — Ship readiness
-- **Next task:** T7.3
-- **Last updated:** Dec 17, 2026
+- **Next task:** T7.4
+- **Last updated:** Dec 18, 2026
 
 ---
 
@@ -391,7 +391,11 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
    - **Result:** `001  PASS  steps=5  reason=check_passed  gate=approved  trace=traces/20261214T034743Z-8be0a34b.json`, est. $0.00098. The first interactive gate through demo.sh: Tushar answered `approve`, and `approved.patch` was written. `apg show` and `go test ./...` (all 10 packages ok) ran in the clone. Session: evidence/fresh-clone/20261213-t72-session.txt; trace and patch copied to evidence/traces/ and evidence/patches/.
    - **Image ID:** it changed (`5d65b2950779…` to `2d6eb070ea78…`) because the image was deleted and rebuilt; the index digest includes a new provenance attestation. The platform manifest and config (`7edc485a6f1c…`) are the same as the Dec 11 build, and the contents were checked (docs/08, step 2).
    - **README:** the T7.1 README failed a first-time reader, so it was rewritten for outsiders, with the course material in a last section, "For graders and reviewers".
-3. **T7.3 Stranger run:** someone who did not help runs it. Write `STRANGER-RUN.md`.
+3. **T7.3 Stranger run** ✅ Done Dec 18: someone who did not help runs it. Write `STRANGER-RUN.md`.
+   - **Run (Dec 18, 2026):** Harshit, a Northeastern student who did not help build the project, cloned `5e7d3ba` from GitHub and followed only the README on his own Mac (macOS 26.3.3, arm64; Go 1.27.5, Docker 29.1.3, kind 0.33.0, kubectl 1.38.0), with Tushar beside him. It was a first run on his Mac: demo.sh built `apg` and the image and created cluster "apg". Result: `001  PASS  steps=4  reason=check_passed  gate=approved  trace=traces/20261219T041451Z-c860c163.json`; he answered `approve`, then ran `apg show`.
+   - **Stuck:** setting the API key. He copied the Console's example command with the key; Tushar helped him find it and retype the export. README Setup step 2 now says to copy only the key and how to check it.
+   - **Not recorded:** start and end times (so the first run is still untimed), and what he looked at before approving. His point about running your own agent is deferred (docs/10, section 3).
+   - **Evidence:** [STRANGER-RUN.md](STRANGER-RUN.md); evidence/stranger-run/ (demo and show transcripts); trace and approved patch copied to evidence/traces/ and evidence/patches/ (patch SHA-256 equals the trace's `gate.diff_sha256`).
 4. **T7.4 Demo:** 5 minutes or less, showing the loop, tools, and gate. Record its filename and SHA-256. Keep the MP4 out of GitHub.
 5. **T7.5 Sign-off and driver's seat** ✅ Done Dec 16: what you checked, how, real "Not checked" entries, what you are not claiming. A driver's-seat table: what Claude Code did, what you did, and why.
    - **File:** [docs/sign-off.md](docs/sign-off.md), linked from the README's "Where each required part lives" and "Packet index". Drafted by Claude Code from the repo's evidence; the decision and the "why" column are Tushar's own words. Signed by Tushar, Dec 16, 2026.

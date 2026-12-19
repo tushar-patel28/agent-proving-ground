@@ -1,7 +1,7 @@
 # Sign-off and driver's seat
 
 *Drafted by Claude Code from the repo's evidence. The decision and the 'Why that part stays Tushar's' column are Tushar's own words.*
-Date: Dec 16, 2026; links corrected Dec 17, 2026 (T7.6 link check), with the decision unchanged
+Date: Dec 16, 2026; links corrected Dec 17, 2026 (T7.6 link check); "Not checked" and "What I am not claiming" updated Dec 18, 2026 after the stranger run (T7.3). The decision is unchanged.
 
 This doc has three parts: the build gate, Tushar's sign-off, and a table of who did what (the driver's seat). Each claim links its evidence. Labels as in [docs/07](07-evidence.md): *code inspection*, *fixture output*, *model output*, *human observation*.
 
@@ -73,9 +73,9 @@ Collected from the "Not checked", "not checked", "untested", "not tested" and "c
 
 **Running it**
 - **demo.sh paths checked by code inspection only:** the `podPidsLimit` refusal; a failed `docker build`, `kind create cluster` or `kind load`; `apg` exiting 2; `--rebuild`. Sources: [docs/08, "Quick path"](08-artifact.md#quick-path-demosh); [PLAN.md, T7.1](../PLAN.md#phase-7--ship-readiness-dec-10--dec-15); [README, Troubleshooting](../README.md#troubleshooting) (the podPidsLimit message).
-- **The slow first-run path** (downloading the tools and images on a clean machine) was not run or timed. Source: [docs/08](08-artifact.md#what-does-not-run-or-was-not-tested).
-- **One machine:** only Tushar's Mac. Sources: [docs/08](08-artifact.md#what-does-not-run-or-was-not-tested); [README](../README.md#results-and-what-was-not-tested).
-- **The rewritten README** has not been followed from a fresh clone or by a stranger (T7.3). Sources: [docs/08](08-artifact.md#what-does-not-run-or-was-not-tested); [README](../README.md#results-and-what-was-not-tested) (stranger run).
+- **The slow first-run path** was not timed. The stranger run (Dec 18, 2026) was a first run on his Mac, but its start and end times were not recorded. Sources: [docs/08](08-artifact.md#what-does-not-run-or-was-not-tested); [STRANGER-RUN.md](../STRANGER-RUN.md#what-was-not-recorded).
+- **One machine for the tests and evals:** only Tushar's Mac. demo.sh ran once on a second Mac, in the stranger run. Sources: [docs/08](08-artifact.md#what-does-not-run-or-was-not-tested); [README](../README.md#results-and-what-was-not-tested); [STRANGER-RUN.md](../STRANGER-RUN.md#the-machine).
+- **The rewritten README** was followed by one stranger, once, from a fresh clone of `5e7d3ba` (Dec 18, 2026, T7.3). He got stuck setting the API key, and Setup step 2 was then changed. Nobody has followed the changed step. What he looked at before typing `approve` was not recorded. Sources: [STRANGER-RUN.md](../STRANGER-RUN.md); [docs/08](08-artifact.md#what-does-not-run-or-was-not-tested); [README](../README.md#results-and-what-was-not-tested) (stranger run).
 
 **Records and cost**
 - **The price table** in `internal/budget` was not checked against current list prices or billed usage, so every cost is an estimate. Sources: [docs/09, the reviewer's "Not reviewed"](09-audit-note.md#reviewers-findings) and ["What is still open"](09-audit-note.md#what-is-still-open); [docs/07, point 9](07-evidence.md#9-cost-figures).
@@ -103,7 +103,7 @@ Taken from the README's ["What we found"](../README.md#what-we-found) and ["Resu
 - **"Held out" has a narrow meaning:** no model ran on those tasks and nothing was tuned on them. The task files were written before the split by the people who built the project, and contract B was written after the dev results had been seen ([point 7](07-evidence.md#7-when-contract-b-was-written)).
 - **The runs do not all share one harness.** The dev evals ran on different harness versions, and results from before and after D37 are on two images ([point 8](07-evidence.md#8-harness-changes-over-time)).
 - **No billed costs.** Every cost is an estimate from list prices ([point 9](07-evidence.md#9-cost-figures)).
-- **Nothing about other machines.** It ran only on Tushar's Mac (macOS 27.2.1, arm64) ([README](../README.md#setup); [docs/08](08-artifact.md#what-does-not-run-or-was-not-tested)).
+- **Nothing about other machines.** The tests and evals ran only on Tushar's Mac (macOS 27.2.1, arm64). The stranger run added one demo run on a second Mac (macOS 26.3.3, arm64) ([README](../README.md#setup); [docs/08](08-artifact.md#what-does-not-run-or-was-not-tested); [STRANGER-RUN.md](../STRANGER-RUN.md#the-machine)).
 - **The pty limit.** A gate record does not show that a human answered, or how carefully the diff was read. A pseudo-terminal answer records `interactive: true` too ([docs/05, "The pty limit"](05-gates.md#the-pty-limit); [docs/09, "What only I can attest to"](09-audit-note.md#what-only-i-can-attest-to)).
 - **Human observations rest on Tushar's word.** The repo cannot prove them ([docs/09, "What only I can attest to"](09-audit-note.md#what-only-i-can-attest-to)).
 - **No reproduction rate for the controlled failure.** It ran twice, once on Dec 9 and, after D35, once on Dec 11, each from a switch only a test can set, with no model in the loop ([docs/07, "Limits"](07-evidence.md#limits); ["Controlled-failure test after D35"](07-evidence.md#controlled-failure-test-after-d35-p2-rerun)).
