@@ -1,7 +1,7 @@
 # SOURCES
 
-Drafted by Claude Code, reviewed by Tushar
-Date: Nov 3, 2026; rewritten Dec 17, 2026 (T8.1); links corrected Dec 17, 2026 (T7.6)
+Drafted by Claude Code and reviewed by Tushar.
+Date: Nov 3, 2026; rewritten Dec 17, 2026 (T8.1); links corrected Dec 17, 2026 (T7.6); updated Dec 19, 2026
 
 This file covers what was used, what Tushar wrote, what Claude contributed, and the third-party licenses. The tool versions come from [docs/08, "Toolchain"](docs/08-artifact.md#toolchain) (Dec 9, 2026), unless a row says otherwise.
 
@@ -65,7 +65,7 @@ These are the 18 modules in [`go.mod`](go.mod): the one direct dependency, which
 
 ## Models
 
-- **`claude-haiku-5-5`: the agent under test, in every model run.** All 15 entries in [`results/eval-log.jsonl`](results/eval-log.jsonl) and 134 of the 140 committed traces in `evidence/traces/` used it. The other 6 ran without a model: 3 `--no-agent` runs with 0 steps, and 3 scripted runs. The model is fixed in code (`const model` in [`cmd/apg/main.go`](cmd/apg/main.go)) and called through the Anthropic API with the Console workspace `apg-harness` (T0.1, [PLAN.md](PLAN.md)). Anthropic's terms: not separately checked.
+- **`claude-haiku-5-5`: the agent under test, in every model run.** As of Dec 17, 2026, all 15 entries in [`results/eval-log.jsonl`](results/eval-log.jsonl) and 134 of the 140 committed traces in `evidence/traces/` used it. The other 6 ran without a model: 3 `--no-agent` runs with 0 steps, and 3 scripted runs. The model is fixed in code (`const model` in [`cmd/apg/main.go`](cmd/apg/main.go)) and called through the Anthropic API with the Console workspace `apg-harness` (T0.1, [PLAN.md](PLAN.md)). Anthropic's terms: not separately checked.
 - **Claude Code, the build agent:** Claude Opus 5.5 (`claude-opus-5-5`), per the commit trailers and Tushar's account. All 77 commits up to `59a444e` carry `Co-Authored-By: Claude Opus 5.5`.
 - **Claude Code, the reviewer session** of [docs/09](docs/09-audit-note.md#reviewers-findings): a fresh, read-only session. Model not recorded.
 - **Claude in the claude.ai Project chat:** planning; the drafts of PLAN.md, CLAUDE.md and the pitch's PROJECT-BRIEF.md; the friction log; and most of the prompts Tushar gave Claude Code (Tushar's account, [docs/sign-off.md](docs/sign-off.md#3-the-drivers-seat)). Model not recorded per chat.
@@ -89,7 +89,7 @@ Only what the repo records as his. Each item links its source.
 
 ## What Claude contributed
 
-Claude Code wrote the Go code and its tests, the task contracts and checks, the scripts and `demo.sh`, and drafted the packet docs, this file included, for Tushar's review. A separate, read-only Claude Code session reviewed the repo at `fec8f39`. Claude in the claude.ai Project chat drafted the plan and CLAUDE.md, keeps the friction log, and wrote most of the Claude Code prompts (Tushar's account). Who did what, area by area, with evidence: [docs/sign-off.md, "The driver's seat"](docs/sign-off.md#3-the-drivers-seat).
+Claude Code wrote the Go code and its tests, the task contracts and checks, the scripts and `demo.sh`, and drafted the packet docs, this file included, for Tushar's review. Tushar read the drafted packet files before approving them; the checks he did not repeat himself are listed in [docs/sign-off.md, "Not checked"](docs/sign-off.md#not-checked). A separate, read-only Claude Code session reviewed the repo at `fec8f39`. Claude in the claude.ai Project chat drafted the plan and CLAUDE.md, keeps the friction log, and wrote most of the Claude Code prompts (Tushar's account). Who did what, area by area, with evidence: [docs/sign-off.md, "The driver's seat"](docs/sign-off.md#3-the-drivers-seat).
 
 ## Course sources
 

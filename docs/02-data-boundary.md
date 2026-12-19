@@ -1,13 +1,13 @@
 # 02 — Data boundary
 
-Drafted by Claude Code, reviewed by Tushar
-Date: Nov 3, 2026; updated Dec 11, 2026 (D34, D37, D38) and Dec 17, 2026 (counts, T7.6)
+Drafted by Claude Code and reviewed by Tushar.
+Date: Nov 3, 2026; updated Dec 11, 2026 (D34, D37, D38) and Dec 17, 2026 (counts, T7.6) and Dec 19, 2026 (task authorship)
 
 Every source the project will touch, with a label: **public**, **synthetic**, **internal**, **personal**, **unknown**, or **credential**. Written on Nov 3, 2026, before the build. The rows for traces, the eval log and patches were updated on Dec 11, 2026 to say what is actually done.
 
 | Source / file | Label | Where it lives | Retention | Deletion |
 |---|---|---|---|---|
-| Task repos, contracts, checks (`tasks/*/repo/`, `contract.json`, `check.sh`) | synthetic (written by Tushar) | This public repo; copied into the sandbox pod for each run | Life of the repo | `git rm`; earlier versions stay in public git history and any forks |
+| Task repos, contracts, checks (`tasks/*/repo/`, `contract.json`, `check.sh`) | synthetic (written by Claude Code, reviewed by Tushar) | This public repo; copied into the sandbox pod for each run | Life of the repo | `git rm`; earlier versions stay in public git history and any forks |
 | Python base image (`python:3.12-slim`, pinned by digest since D37, built as `apg-sandbox:dev`) | public | Docker Hub; local Docker image cache; the kind node's image store after `kind load` | Until pruned or the cluster is deleted | `docker image rm`; `kind delete cluster` |
 | Go dependencies (`github.com/anthropics/anthropic-sdk-go` and its transitive deps) | public | Go module cache (`~/go/pkg/mod`); `go.mod`/`go.sum` in the repo pin versions | Until the cache is cleaned | `go clean -modcache`; remove from `go.mod` |
 | Traces (`traces/<run_id>.json`) | synthetic (synthetic tasks plus model output about them) | Written to the local `traces/` folder, which is git-ignored. Traces cited in PLAN.md or the docs are copied to `evidence/traces/` and committed to this public repo: 140 as of Dec 17, 2026 | `traces/`: until deleted. `evidence/traces/`: life of the repo | Delete the file; a committed trace stays in git history and in any fork or course-repo copy |

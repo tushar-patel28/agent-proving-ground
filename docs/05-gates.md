@@ -1,6 +1,6 @@
 # 05 — Gates
 
-Drafted by Claude Code, reviewed by Tushar
+Drafted by Claude Code and reviewed by Tushar.
 Date: Dec 11, 2026; updated Dec 17, 2026 (T7.6 link check)
 
 This project has two kinds of gate:

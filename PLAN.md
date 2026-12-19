@@ -15,8 +15,9 @@ Build plan for Tushar Patel's INFO7375 final project. Every chat in this Project
 ## Current status
 
 - **Phase:** 8 — Submit
-- **Next task:** T8.4
+- **Next task:** T8.6, then T8.4
 - **Last updated:** Dec 19, 2026
+- **Review:** Tushar read the drafted packet files before approving them; the checks he did not repeat himself are under "Not checked" in [docs/sign-off.md](docs/sign-off.md#not-checked) (Dec 19, 2026).
 
 ---
 
@@ -392,7 +393,7 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
    - **Image ID:** it changed (`5d65b2950779…` to `2d6eb070ea78…`) because the image was deleted and rebuilt; the index digest includes a new provenance attestation. The platform manifest and config (`7edc485a6f1c…`) are the same as the Dec 11 build, and the contents were checked (docs/08, step 2).
    - **README:** the T7.1 README failed a first-time reader, so it was rewritten for outsiders, with the course material in a last section, "For graders and reviewers".
 3. **T7.3 Stranger run** ✅ Done Dec 18: someone who did not help runs it. Write `STRANGER-RUN.md`.
-   - **Run (Dec 18, 2026):** Harshit, a Northeastern student who did not help build the project, cloned `5e7d3ba` from GitHub and followed only the README on his own Mac (macOS 26.3.3, arm64; Go 1.27.5, Docker 29.1.3, kind 0.33.0, kubectl 1.38.0), with Tushar beside him. It was a first run on his Mac: demo.sh built `apg` and the image and created cluster "apg". Result: `001  PASS  steps=4  reason=check_passed  gate=approved  trace=traces/20261219T041451Z-c860c163.json`; he answered `approve`, then ran `apg show`.
+   - **Run (Dec 18, 2026):** Harshit, a Northeastern student who did not help build the project, cloned `5e7d3ba` from GitHub and followed the README on his own Mac, with Tushar's help at the API key step (macOS 26.3.3, arm64; Go 1.27.5, Docker 29.1.3, kind 0.33.0, kubectl 1.38.0), with Tushar beside him. It was a first run on his Mac: demo.sh built `apg` and the image and created cluster "apg". Result: `001  PASS  steps=4  reason=check_passed  gate=approved  trace=traces/20261219T041451Z-c860c163.json`; he answered `approve`, then ran `apg show`.
    - **Stuck:** setting the API key. He copied the Console's example command with the key; Tushar helped him find it and retype the export. README Setup step 2 now says to copy only the key and how to check it.
    - **Not recorded:** start and end times (so the first run is still untimed), and what he looked at before approving. His point about running your own agent is deferred (docs/10, section 3).
    - **Evidence:** [STRANGER-RUN.md](STRANGER-RUN.md); evidence/stranger-run/ (demo and show transcripts); trace and approved patch copied to evidence/traces/ and evidence/patches/ (patch SHA-256 equals the trace's `gate.diff_sha256`).
@@ -421,6 +422,8 @@ Goal: one task, one kind pod, one trace file, one PASS/FAIL line.
    - **Sync:** `git archive v1.0` copied into `fall-2026/tushar-p/final-project/` (tracked files only, so no `.git`, caches, binaries, `.env`, `traces/` or `out/`); the folder matched the archive exactly before the README note was added. Course repo commit `f639c2fe`, "Final sync from agent-proving-ground@v1.0 (8d0cbdd)", pushed. This PLAN.md update came after v1.0, so the course copy's PLAN.md does not show it.
 4. **T8.4** Build `Patel_Tushar_INFO7375_FinalProject.zip` from that course folder.
 5. **T8.5** Submit on Canvas with the course repo folder link, the commit hash, your repo link and tag, and the run instructions.
+6. **T8.6** Mock grading review corrections (follow-up, added Dec 19): the fixes from a mock grading review of `v1.0`. They cover task authorship, the dated trace counts, the demo run's trace and patch in `evidence/`, Tushar's judgment and evidence on each audit finding (docs/09), the decision and stranger-run text in docs/10, how Tushar reviewed the drafted files, and the stranger run (his permission to be named, his feedback paraphrased, the terminal identifiers removed from the transcripts). Commit as `T8.6: address mock grading review`.
+   - **Before T8.4 and T8.5:** Tushar re-signs docs/sign-off.md; a new tag; a re-sync to the course folder, filling in the tag and commit in the course README's `final-project/` row.
 
 **Milestone M8:** submitted.
 
