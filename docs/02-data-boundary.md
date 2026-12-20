@@ -1,7 +1,7 @@
 # 02 — Data boundary
 
 Drafted by Claude Code and reviewed by Tushar.
-Date: Nov 3, 2026; updated Dec 11, 2026 (D34, D37, D38) and Dec 17, 2026 (counts, T7.6) and Dec 19, 2026 (task authorship)
+Date: Nov 3, 2026; updated Dec 11, 2026 (D34, D37, D38) and Dec 17, 2026 (counts, T7.6) and Dec 19, 2026 (task authorship, demo video)
 
 Every source the project will touch, with a label: **public**, **synthetic**, **internal**, **personal**, **unknown**, or **credential**. Written on Nov 3, 2026, before the build. The rows for traces, the eval log and patches were updated on Dec 11, 2026 to say what is actually done.
 
@@ -17,7 +17,7 @@ Every source the project will touch, with a label: **public**, **synthetic**, **
 | Data sent to the Claude API by the harness (task contract text, file contents and command output from the sandbox, tool calls and results) | synthetic | Anthropic's API backend | Anthropic API: "we automatically delete inputs and outputs on our backend within 30 days of receipt or generation", with exceptions for longer-retention services under your control (e.g. Files API), agreements such as zero data retention, Usage Policy enforcement, and law. Flagged Usage Policy violations: inputs and outputs "for up to 2 years". [1] Not used for training by default. [2] | Automatic per [1]; no manual deletion path is stated for API inputs and outputs |
 | Claude Code transcripts (building this project) | internal | Local: plaintext under `~/.claude/projects/`. The conversation content is also sent to Anthropic to run Claude Code, under Tushar's university enterprise plan | Local: 30 days by default (`cleanupPeriodDays`). Anthropic side, commercial users (Team, Enterprise, API): "Standard: 30-day retention period". [3] **UNVERIFIED** that the university plan is on these standard commercial terms; Tushar to confirm with the university | Local: delete files under `~/.claude/projects/`. Anthropic side: per [3]. Transcripts sent via `/feedback`, `/bug`, or `/share` are kept 5 years [3], so don't send them |
 | `FRICTIONAL.md` | personal (Tushar's own reflections) | This public repo; the course repo copy at each milestone | Life of both repos | `git rm`; stays in git history of both repos |
-| Demo video (MP4, T7.4) | personal (Tushar's screen and voice) | Local only; kept out of GitHub (T7.4). Its filename and SHA-256 will be recorded in the packet. Submission channel not decided yet | Not decided yet | Delete the local file |
+| Demo video (`Patel_Tushar_INFO7375_demo.mov`, T7.4) | personal (Tushar's screen and voice) | Tushar's Mac (the local file); an unlisted YouTube upload, which anyone with the link can watch ([DEMO.md](../DEMO.md)); to be included in the Canvas upload `Patel_Tushar_INFO7375_FinalProject.zip`. Kept out of GitHub: the repo holds only its link, filename and SHA-256 ([DEMO.md](../DEMO.md)) | Local file: until Tushar deletes it. YouTube: until Tushar removes the upload. Canvas: set by the course; not documented here | Delete the local file. Remove the upload in YouTube Studio (Content, then the video's options menu, Delete forever). For the Canvas copy, no deletion path is documented here |
 | Course repo copy (`fall-2026/tushar-p/final-project/`) | internal (course submission) | The course's GitHub repo | Set by the course | Course repo rules; stays in its git history |
 
 ### Agent-written code on the host (added Dec 11, 2026, D34)
