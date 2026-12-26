@@ -254,7 +254,32 @@ func showHeader(p *printer, tr *trace.Trace, path string) {
 	p.line(0, "trace    "+path)
 	p.line(0, fmt.Sprintf("task     %s   pod %s", tr.TaskID, tr.Pod))
 	p.line(0, fmt.Sprintf("started  %s   took %s", tr.StartedAt.UTC().Format(time.RFC3339), tr.EndedAt.Sub(tr.StartedAt).Round(100*time.Millisecond)))
-	if tr.Model != "" {
+	if a := tr.ExternalAgent; a != nil {
+		p.line(0, fmt.Sprintf("agent    %s %s   auth %s", a.Name, a.Version, a.Auth))
+		toolLabel := "APG tool calls"
+		if a.Mode == "native" {
+			toolLabel = "observed native tool calls"
+			p.line(0, "mode     native container; permissions "+a.PermissionMode)
+			p.line(0, "network  "+a.Network)
+			p.line(0, "evaluate "+a.Evaluator)
+		}
+		p.line(0, fmt.Sprintf("model    %s   turns %d   %s %d", a.Model, a.Turns, toolLabel, len(tr.Steps)))
+		for _, warning := range a.CleanupErrors {
+			p.line(0, "cleanup error "+warning)
+		}
+		if a.CostReported {
+			p.line(0, fmt.Sprintf("cost     $%.5f (Claude Code estimate)", a.EstimatedCostUSD))
+		} else {
+			p.line(0, "cost     not reported")
+		}
+		p.line(0, "events   "+a.EventsPath)
+		if a.Error != "" {
+			p.line(0, "agent error "+a.Error)
+		}
+		for _, note := range a.LimitNotes {
+			p.line(0, "limit    "+note)
+		}
+	} else if tr.Model != "" {
 		pv := tr.PromptVersion
 		if len(pv) > 12 {
 			pv = pv[:12]
@@ -321,6 +346,17 @@ func escapeTrace(tr *trace.Trace) {
 	e := gate.EscapeControls
 	tr.RunID, tr.TaskID, tr.Pod, tr.Error = e(tr.RunID), e(tr.TaskID), e(tr.Pod), e(tr.Error)
 	tr.Model, tr.PromptContract, tr.LoopStop = e(tr.Model), e(tr.PromptContract), e(tr.LoopStop)
+	if a := tr.ExternalAgent; a != nil {
+		a.Name, a.Version, a.Auth, a.Model = e(a.Name), e(a.Version), e(a.Auth), e(a.Model)
+		a.EventsPath, a.Error = e(a.EventsPath), e(a.Error)
+		a.Mode, a.PermissionMode, a.Network, a.Evaluator = e(a.Mode), e(a.PermissionMode), e(a.Network), e(a.Evaluator)
+		for i := range a.CleanupErrors {
+			a.CleanupErrors[i] = e(a.CleanupErrors[i])
+		}
+		for i := range a.LimitNotes {
+			a.LimitNotes[i] = e(a.LimitNotes[i])
+		}
+	}
 	// range with an index changes the elements in place; "for _, s :="
 	// would change only a copy.
 	for i := range tr.Steps {
@@ -385,6 +421,10 @@ func showStep(p *printer, tr *trace.Trace, s trace.Step) {
 	if s.Verdict != trace.StepDenied || p.full {
 		p.line(2, "output sent to the model:")
 		p.block(4, s.Output)
+	}
+	if tr.ExternalAgent != nil && tr.ExternalAgent.Mode == "native" {
+		p.line(2, "verification: final snapshot in a separate container")
+		return
 	}
 	changed := "no"
 	if s.WorkspaceChanged {

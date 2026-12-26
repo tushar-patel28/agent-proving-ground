@@ -102,6 +102,38 @@ type Trace struct {
 	Truncation *Truncation `json:"truncation,omitempty"`
 
 	Gate *Gate `json:"gate,omitempty"` // the human gate (T2.4); nil when no gate ran
+
+	ExternalAgent *ExternalAgent `json:"external_agent,omitempty"`
+}
+
+// ExternalAgent keeps externally reported metrics distinct from the builtin
+// loop's token accounting. Steps are APG tool calls, not Claude Code turns.
+type ExternalAgent struct {
+	Mode             string   `json:"mode,omitempty"`
+	PermissionMode   string   `json:"permission_mode,omitempty"`
+	Network          string   `json:"network,omitempty"`
+	AgentImage       string   `json:"agent_image,omitempty"`
+	EvaluatorImage   string   `json:"evaluator_image,omitempty"`
+	ProxyImage       string   `json:"proxy_image,omitempty"`
+	Evaluator        string   `json:"evaluator,omitempty"`
+	TaskPromptSHA256 string   `json:"task_prompt_sha256,omitempty"`
+	CleanupErrors    []string `json:"cleanup_errors,omitempty"`
+	Name             string   `json:"name"`
+	Version          string   `json:"version"`
+	Auth             string   `json:"auth"`
+	RequestedModel   string   `json:"requested_model,omitempty"`
+	Model            string   `json:"model,omitempty"`
+	SessionID        string   `json:"session_id,omitempty"`
+	ResultSubtype    string   `json:"result_subtype,omitempty"`
+	Turns            int      `json:"turns"`
+	EstimatedCostUSD float64  `json:"estimated_cost_usd"`
+	CostReported     bool     `json:"cost_reported"`
+	MaxCostUSD       float64  `json:"max_cost_usd"`
+	MaxTurns         int      `json:"max_turns"`
+	MaxToolCalls     int      `json:"max_tool_calls"`
+	EventsPath       string   `json:"events_path"`
+	Error            string   `json:"error,omitempty"`
+	LimitNotes       []string `json:"limit_notes"`
 }
 
 // Truncation is how the agent loop cut long tool results (and step text
