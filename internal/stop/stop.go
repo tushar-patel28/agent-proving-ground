@@ -291,6 +291,11 @@ func (c *Checker) Kill(ctx context.Context, phase string) (int, error) {
 // pod exits non-zero, kubectl exec prints "command terminated with exit
 // code N" on stderr; any other non-zero exit is kubectl's own failure.
 func RemoteExit(r sandbox.Result) error {
+	// Docker.Exec returns transport/daemon failures as errors before this
+	// point. Unlike kubectl, it does not append an exit-status stderr line.
+	if len(r.Args) > 1 && r.Args[0] == "docker" && r.Args[1] == "exec" {
+		return nil
+	}
 	if r.ExitCode == 0 || strings.Contains(r.Stderr, "command terminated with exit code") {
 		return nil
 	}

@@ -1,5 +1,15 @@
 # Agent Proving Ground
 
+**Post-course development:** APG now runs Claude Code with its native tools inside
+an isolated container and evaluates final changes in a separate container.
+Use `apg claude-login` once, then `apg run 001 --agent claude-code`.
+[Setup, authentication, architecture, and limits](docs/native-claude-code.md).
+For a local dashboard, build APG and run `./bin/apg web`, then open
+`http://127.0.0.1:8765/`. You can start a native Claude Code experiment and
+inspect its tool calls, final patch, and independent evaluation there.
+[Web UI guide](docs/web-ui.md).
+The course results below describe the original builtin-agent release.
+
 ## What this is
 
 A test bench for an AI coding agent.

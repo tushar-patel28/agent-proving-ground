@@ -25,6 +25,7 @@ import (
 
 	"github.com/tushar-patel28/agent-proving-ground/contracts"
 	"github.com/tushar-patel28/agent-proving-ground/internal/budget"
+	"github.com/tushar-patel28/agent-proving-ground/internal/claudecode"
 	"github.com/tushar-patel28/agent-proving-ground/internal/gate"
 	"github.com/tushar-patel28/agent-proving-ground/internal/loop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
@@ -54,7 +55,13 @@ const usage = `usage: apg run <task> [--contract A|B] [--no-agent] [--tasks dir]
   <task> is the task number, e.g. 001
   --contract picks the prompt contract, i.e. the system prompt (default A; contracts/)
   --no-agent runs only the hidden check
-  --out is where the human gate writes patches (default out/)`
+  --out is where the human gate writes patches (default out/)
+  --agent builtin|claude-code (default builtin)
+  --claude-mode native|apg-tools (default native; native tools in Docker)
+  --claude-permissions bypassPermissions|acceptEdits|default|auto (native mode only)
+  --claude-auth login|api-key (default login; login ignores ANTHROPIC_API_KEY)
+  --claude-model <alias-or-id> (default Claude Code's default)
+  --claude-max-cost <USD> (default 0.50; Claude Code estimate, not a hard billing cap)`
 
 // Process exit codes.
 const (
@@ -69,6 +76,12 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "web" {
+		return webMain(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "claude-login" {
+		return claudeLoginMain(args[1:], stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "eval" {
 		return evalMain(args[1:], stdout, stderr)
 	}
@@ -79,7 +92,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return compareMain(args[1:], stdout, stderr) // read-only: no sandbox, no model client
 	}
 	if len(args) == 0 || args[0] != "run" {
-		fmt.Fprintf(stderr, "%s\n%s\n%s\n%s\n", usage, evalUsage, showUsage, compareUsage)
+		fmt.Fprintf(stderr, "%s\n%s\n%s\n%s\n%s\n", usage, evalUsage, showUsage, compareUsage, webUsage)
 		return exitError
 	}
 	opts, err := parseRunArgs(args[1:])
@@ -92,12 +105,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "apg run: %v\n", err)
 		return exitError
 	}
+	if opts.agent == "claude-code" && opts.claudeMode == "apg-tools" {
+		if err := claudecode.Validate(claudeConfig(opts, tk)); err != nil {
+			fmt.Fprintf(stderr, "apg run: %v\n", err)
+			return exitError
+		}
+	}
 
 	// NotifyContext cancels ctx on Ctrl-C, so the run stops early but the
 	// pod still gets deleted (Stop uses its own context). Each phase of the
 	// run sets its own time limit under ctx (runTask).
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
+	if opts.agent == "claude-code" && opts.claudeMode == "native" {
+		return nativeMain(ctx, opts, tk, stdout, stderr)
+	}
 
 	sb, err := sandbox.NewKind()
 	if err != nil {
@@ -105,13 +127,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	var client loop.Client // nil means no agent
-	if !opts.noAgent {
+	if !opts.noAgent && opts.agent == "builtin" {
 		client = loop.NewAnthropicClient()
 	}
 	// The human gate. It prompts on stderr, so stdout keeps only the result
 	// line. Without a terminal on stdin it always defers.
 	g := &gate.Config{In: os.Stdin, Out: stderr, Interactive: isTerminal(os.Stdin), OutDir: opts.outDir}
-	tr := runTaskWith(ctx, sb, sb.PodName(), tk, opts.contract, client, g)
+	var tr *trace.Trace
+	if opts.agent == "claude-code" {
+		tr = runTaskUsing(ctx, sb, sb.PodName(), tk, g, claudeRunner(opts, tk, sb))
+	} else {
+		tr = runTaskWith(ctx, sb, sb.PodName(), tk, opts.contract, client, g)
+	}
 
 	path, err := trace.Write(opts.tracesDir, tr)
 	if err != nil {
@@ -139,12 +166,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 type runOpts struct {
-	task      string
-	contract  contracts.Contract // the prompt contract (--contract)
-	noAgent   bool
-	tasksDir  string
-	tracesDir string
-	outDir    string
+	webStarted                     func(string)
+	claudeMode, claudePermissions  string
+	agent, claudeAuth, claudeModel string
+	claudeMaxCost                  float64
+	task                           string
+	contract                       contracts.Contract // the prompt contract (--contract)
+	noAgent                        bool
+	tasksDir                       string
+	tracesDir                      string
+	outDir                         string
 }
 
 // parseRunArgs accepts flags before or after the task number.
@@ -152,6 +183,12 @@ func parseRunArgs(args []string) (runOpts, error) {
 	var o runOpts
 	fs := flag.NewFlagSet("run", flag.ContinueOnError) // return errors instead of exiting
 	fs.SetOutput(io.Discard)                           // we print our own usage
+	fs.StringVar(&o.agent, "agent", "builtin", "agent runner")
+	fs.StringVar(&o.claudeMode, "claude-mode", "native", "Claude Code execution environment")
+	fs.StringVar(&o.claudePermissions, "claude-permissions", "bypassPermissions", "native container permissions")
+	fs.StringVar(&o.claudeAuth, "claude-auth", "login", "Claude Code authentication")
+	fs.StringVar(&o.claudeModel, "claude-model", "", "Claude Code model")
+	fs.Float64Var(&o.claudeMaxCost, "claude-max-cost", 0.50, "Claude Code estimated cost cap")
 	fs.BoolVar(&o.noAgent, "no-agent", false, "run only the check")
 	fs.StringVar(&o.tasksDir, "tasks", "tasks", "tasks directory")
 	fs.StringVar(&o.tracesDir, "traces", "traces", "traces directory")
@@ -181,6 +218,9 @@ func parseRunArgs(args []string) (runOpts, error) {
 		return o, err
 	}
 	o.contract = c
+	if err := validateAgentOptions(o, fs); err != nil {
+		return o, err
+	}
 	return o, nil
 }
 
@@ -364,6 +404,20 @@ func runTask(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, clien
 // runTaskWith is runTask with the prompt contract c, whose system prompt
 // the agent gets. apg run and apg eval call it with --contract.
 func runTaskWith(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, c contracts.Contract, client loop.Client, g *gate.Config) *trace.Trace {
+	var runner agentRunner
+	if client != nil {
+		runner = func(ctx context.Context, checker *stop.Checker, rec func(string, ...sandbox.Result), tr *trace.Trace) (trace.ExitReason, error) {
+			return runAgent(ctx, sb, tk, c, client, checker, rec, tr)
+		}
+	}
+	return runTaskUsing(ctx, sb, pod, tk, g, runner)
+}
+
+// agentRunner separates an agent's implementation from setup, verification,
+// review and cleanup. Both runners share that surrounding lifecycle.
+type agentRunner func(context.Context, *stop.Checker, func(string, ...sandbox.Result), *trace.Trace) (trace.ExitReason, error)
+
+func runTaskUsing(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, g *gate.Config, runner agentRunner) *trace.Trace {
 	start := time.Now().UTC()
 	tr := &trace.Trace{
 		SchemaVersion: trace.SchemaVersion,
@@ -399,9 +453,9 @@ func runTaskWith(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, c
 			return 0, fmt.Errorf("setup: %w", err)
 		}
 
-		if client != nil {
+		if runner != nil {
 			var err error
-			loopExit, err = runAgent(ctx, sb, tk, c, client, checker, rec, tr)
+			loopExit, err = runner(ctx, checker, rec, tr)
 			if err != nil {
 				return 0, fmt.Errorf("agent: %w", err)
 			}

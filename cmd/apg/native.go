@@ -1,0 +1,300 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/tushar-patel28/agent-proving-ground/internal/claudecode"
+	"github.com/tushar-patel28/agent-proving-ground/internal/gate"
+	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
+	"github.com/tushar-patel28/agent-proving-ground/internal/stop"
+	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
+)
+
+func nativeMain(ctx context.Context, o runOpts, tk task, stdout, stderr io.Writer) int {
+	tr := runNativeTask(ctx, o, tk, &gate.Config{In: os.Stdin, Out: stderr, Interactive: isTerminal(os.Stdin), OutDir: o.outDir})
+	p, err := trace.Write(o.tracesDir, tr)
+	if err != nil {
+		fmt.Fprintf(stderr, "apg run: write native trace: %v\n", err)
+		return exitError
+	}
+	decision := "none"
+	if tr.Gate != nil {
+		decision = tr.Gate.Decision
+	}
+	fmt.Fprintf(stdout, "%s  %s  native_tools=%d  reason=%s  gate=%s  trace=%s\n", tk.Short, tr.Verdict, len(tr.Steps), tr.ExitReason, decision, p)
+	if tr.Error != "" {
+		fmt.Fprintln(stderr, "apg run:", tr.Error)
+	}
+	if len(tr.ExternalAgent.CleanupErrors) > 0 {
+		for _, err := range tr.ExternalAgent.CleanupErrors {
+			fmt.Fprintln(stderr, "apg cleanup:", err)
+		}
+		return exitError
+	}
+	if tr.ExitReason == trace.ReasonError {
+		return exitError
+	}
+	if tr.Verdict == trace.VerdictPass {
+		return exitPass
+	}
+	return exitFail
+}
+
+// runNativeTask has an intentionally separate lifecycle: never run the old
+// mid-step checker against Claude Code's live processes or working directory.
+func runNativeTask(ctx context.Context, o runOpts, tk task, g *gate.Config) *trace.Trace {
+	return runNativeTaskWith(ctx, o, tk, g, claudecode.NativeRun)
+}
+
+type nativeExecutor func(context.Context, *sandbox.Docker, claudecode.Config, string, func(claudecode.Observation) error) (claudecode.Result, error)
+
+func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, execute nativeExecutor) *trace.Trace {
+	now := time.Now().UTC()
+	suffix := make([]byte, 8)
+	_, randomErr := rand.Read(suffix)
+	id := trace.NewRunID(now, hex.EncodeToString(suffix))
+	if o.webStarted != nil {
+		o.webStarted(id)
+	}
+	agent := &sandbox.Docker{Name: "apg-native-" + hex.EncodeToString(suffix), Image: claudecode.NativeImage, Native: true}
+	evaluator := &sandbox.Docker{Name: agent.Name + "-eval", Image: "apg-sandbox:dev"}
+	egress := sandbox.Egress{Name: agent.Name + "-net", Image: claudecode.ProxyImage}
+	agent.Network = egress.Name
+	a := &trace.ExternalAgent{Name: "claude-code", Mode: "native", Auth: o.claudeAuth, RequestedModel: o.claudeModel, MaxTurns: tk.Limits.MaxSteps, MaxCostUSD: o.claudeMaxCost,
+		PermissionMode: o.claudePermissions, Network: "model-only HTTPS proxy; direct egress disabled", Evaluator: evaluator.Name,
+		LimitNotes: []string{"Native tools run without APG's command allowlist or mid-run checks", "max_steps bounds Claude Code turns, not native tool calls", "Claude Code's cost cap is an estimate and can overshoot; no token cap is enforced", "Native login credentials are accessible to code inside the agent container; the evaluator receives no credentials", "Snapshot supports regular files and directories only, up to 128 MiB and 20000 entries"}}
+	tr := &trace.Trace{SchemaVersion: trace.SchemaVersion, RunID: id, TaskID: tk.ID, Pod: agent.Name, StartedAt: now, ExternalAgent: a, ExitReason: trace.ReasonError, Verdict: trace.VerdictFail}
+	defer func() { tr.EndedAt = time.Now().UTC() }()
+	fail := func(err error) *trace.Trace {
+		tr.Error = err.Error()
+		tr.ExitReason = trace.ReasonError
+		tr.Verdict = trace.VerdictFail
+		tr.Check = trace.Check{}
+		return tr
+	}
+	if randomErr != nil {
+		return fail(randomErr)
+	}
+	prepCtx, prepCancel := context.WithTimeout(ctx, setupTimeout)
+	defer prepCancel()
+	var err error
+	a.AgentImage, err = sandbox.ImageID(prepCtx, agent.Image)
+	if err != nil {
+		return fail(err)
+	}
+	a.EvaluatorImage, err = sandbox.ImageID(prepCtx, evaluator.Image)
+	if err != nil {
+		return fail(err)
+	}
+	a.ProxyImage, err = sandbox.ImageID(prepCtx, egress.Image)
+	if err != nil {
+		return fail(err)
+	}
+	// Run exactly the inspected content-addressed images, even if tags move.
+	agent.Image = a.AgentImage
+	agent.ExportImage = a.EvaluatorImage
+	evaluator.Image = a.EvaluatorImage
+	egress.Image = a.ProxyImage
+	if o.claudeAuth == "login" {
+		if _, err := sandbox.DockerCommand(prepCtx, "volume", "inspect", claudecode.LoginVolume); err != nil {
+			return fail(errors.New("container login is not configured; run ./bin/apg claude-login in your terminal"))
+		}
+		agent.LoginVolume = claudecode.LoginVolume
+	} else if os.Getenv("ANTHROPIC_API_KEY") == "" {
+		return fail(errors.New("--claude-auth api-key requires ANTHROPIC_API_KEY"))
+	}
+	if err = os.MkdirAll(o.tracesDir, 0755); err != nil {
+		return fail(err)
+	}
+	a.EventsPath = filepath.Join(o.tracesDir, id+".events.jsonl")
+	f, err := os.OpenFile(a.EventsPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return fail(err)
+	}
+	defer f.Close()
+	j := &eventJournal{f: f}
+	record := func(phase string, results ...sandbox.Result) {
+		for _, r := range results {
+			tr.Commands = append(tr.Commands, trace.Command{Phase: phase, Actor: trace.ActorFor(phase), Result: r})
+		}
+	}
+	if err = j.write("run_started", map[string]any{"run_id": id, "task": tk.ID, "agent": a}); err != nil {
+		return fail(err)
+	}
+	// Defers remove the whole container, including native background processes,
+	// even after cancellation or an evaluator failure. The login volume persists.
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		for _, d := range []*sandbox.Docker{agent, evaluator} {
+			r, err := d.Stop(cleanup)
+			record(trace.PhaseStop, r)
+			if err != nil && !strings.Contains(r.Stderr, "No such container") {
+				a.CleanupErrors = append(a.CleanupErrors, err.Error())
+			}
+		}
+		if err := egress.Stop(cleanup); err != nil {
+			a.CleanupErrors = append(a.CleanupErrors, err.Error())
+		}
+		if err := j.write("run_finished", map[string]any{"verdict": tr.Verdict, "exit_reason": tr.ExitReason, "error": tr.Error, "cleanup_errors": a.CleanupErrors, "gate": tr.Gate}); err != nil {
+			tr.Error = "event journal completion failed: " + err.Error()
+			tr.ExitReason = trace.ReasonError
+			tr.Verdict = trace.VerdictFail
+			tr.Check = trace.Check{}
+		}
+	}()
+	if err = egress.Start(prepCtx); err != nil {
+		return fail(err)
+	}
+	rs, err := agent.Start(prepCtx)
+	record(trace.PhaseStart, rs...)
+	if err != nil {
+		return fail(err)
+	}
+	// Verify proxy readiness before auth/model requests. No model is called here.
+	if err = waitNativeProxy(prepCtx, agent); err != nil {
+		return fail(err)
+	}
+	if o.claudeAuth == "login" {
+		if err = claudecode.PrepareNativeLogin(prepCtx, agent); err != nil {
+			return fail(err)
+		}
+	}
+	r, err := agent.CopyIn(prepCtx, tk.Repo+string(filepath.Separator)+".", "/workspace")
+	record(trace.PhaseSetup, r)
+	if err != nil {
+		return fail(err)
+	}
+	// A local git repository enables native status/diff tools without a remote.
+	r, err = agent.Exec(prepCtx, "sh", "-c", "git init -q && git add . && git -c user.name=APG -c user.email=apg@localhost commit -qm baseline")
+	record(trace.PhaseSetup, r)
+	if err != nil || r.ExitCode != 0 {
+		return fail(errors.New("cannot initialize native task repository"))
+	}
+	cfg := claudecode.Config{Auth: o.claudeAuth, Model: o.claudeModel, MaxTurns: tk.Limits.MaxSteps, MaxCostUSD: o.claudeMaxCost,
+		Prompt: "Task: " + tk.Goal + "\n\nWork in /workspace. Complete the task using your normal tools. Report what you changed and verified when finished."}
+	promptHash := sha256.Sum256([]byte(cfg.Prompt))
+	a.TaskPromptSHA256 = hex.EncodeToString(promptHash[:])
+	cfg.Event = func(e claudecode.Event) error { return j.write("agent_event", e) }
+	toolSteps := map[string]int{}
+	observe := func(obs claudecode.Observation) error {
+		if obs.Kind == "tool_use" {
+			toolSteps[obs.ID] = len(tr.Steps)
+			tr.Steps = append(tr.Steps, trace.Step{N: len(tr.Steps) + 1, Tool: obs.Name, Input: obs.Input, StopReason: "native_tool_use"})
+		} else if idx, ok := toolSteps[obs.ID]; ok {
+			tr.Steps[idx].Output = obs.Output
+			tr.Steps[idx].IsError = obs.IsError
+		}
+		return j.write("native_tool", obs)
+	}
+	agentCtx, agentCancel := context.WithTimeout(ctx, tk.Limits.Timeout)
+	result, agentErr := execute(agentCtx, agent, cfg, o.claudePermissions, observe)
+	timedOut := errors.Is(agentCtx.Err(), context.DeadlineExceeded)
+	agentCancel()
+	a.Version, a.Model, a.SessionID = result.Version, result.Model, result.SessionID
+	a.ResultSubtype, a.Turns, a.EstimatedCostUSD, a.CostReported = result.Subtype, result.Turns, result.CostUSD, result.CostReported
+	if agentErr != nil {
+		a.Error = agentErr.Error()
+	}
+	if err = j.write("agent_finished", a); err != nil {
+		return fail(err)
+	}
+	if ctx.Err() != nil {
+		return fail(ctx.Err())
+	}
+	// On timeout freeze the still-running container before collecting files.
+	// No agent process is allowed to mutate the exported snapshot.
+	finishCtx, finishCancel := context.WithTimeout(ctx, setupTimeout)
+	defer finishCancel()
+	r, err = agent.Pause(finishCtx)
+	record(trace.PhaseGate, r)
+	if err != nil {
+		return fail(err)
+	}
+	snapshot, err := os.MkdirTemp("", "apg-native-snapshot-*")
+	if err != nil {
+		return fail(err)
+	}
+	defer os.RemoveAll(snapshot)
+	if err = agent.Snapshot(finishCtx, snapshot); err != nil {
+		return fail(fmt.Errorf("snapshot: %w", err))
+	}
+	r, err = agent.Stop(finishCtx)
+	record(trace.PhaseStop, r)
+	if err != nil {
+		return fail(err)
+	}
+	// Compute the artifact before any evaluator can execute submitted code.
+	diff, err := gate.Diff(tk.Repo, snapshot)
+	if err != nil {
+		return fail(err)
+	}
+	rs, err = evaluator.Start(finishCtx)
+	record(trace.PhaseStart, rs...)
+	if err != nil {
+		return fail(err)
+	}
+	r, err = evaluator.CopyIn(finishCtx, snapshot+string(filepath.Separator)+".", "/workspace")
+	record(trace.PhaseSetup, r)
+	if err != nil {
+		return fail(err)
+	}
+	checker := stop.New(evaluator, tk.Check, record)
+	if err = checker.Baseline(finishCtx); err != nil {
+		return fail(err)
+	}
+	code, err := checker.Run(finishCtx, trace.TriggerFinal, 0)
+	tr.CheckRuns = checker.Runs
+	if err != nil {
+		return fail(fmt.Errorf("separate evaluator: %w", err))
+	}
+	tr.Check = trace.Check{Ran: true, ExitCode: &code}
+	tr.ExitReason = trace.ReasonCheckFailed
+	if code == 0 {
+		tr.Verdict = trace.VerdictPass
+		tr.ExitReason = trace.ReasonCheckPassed
+	}
+	if timedOut {
+		tr.ExitReason = trace.ReasonTimeout
+	} else if result.Subtype == "error_max_turns" {
+		tr.ExitReason = trace.ReasonBudgetSteps
+	} else if result.Subtype == "error_max_budget_usd" {
+		tr.ExitReason = trace.ReasonBudgetCost
+	}
+	// An agent error is recorded separately: evaluation is about the final files,
+	// and cannot be replaced by either a CLI success or a CLI failure claim.
+	if err = j.write("evaluation_finished", map[string]any{"container": evaluator.Name, "check": tr.Check, "verdict": tr.Verdict}); err != nil {
+		return fail(err)
+	}
+	if g != nil {
+		summary := gate.Summary{CheckRan: true, CheckExit: &code, Verdict: tr.Verdict, ExitReason: tr.ExitReason}
+		decision := gate.Run(ctx, *g, id, summary, func(context.Context) ([]byte, error) { return diff, nil })
+		tr.Gate = &decision
+	}
+	return tr
+}
+
+func waitNativeProxy(ctx context.Context, d *sandbox.Docker) error {
+	for attempt := 0; attempt < 15; attempt++ {
+		r, err := d.Exec(ctx, "python", "-c", `import socket; socket.create_connection(("apg-proxy",3128),timeout=1).close()`)
+		if err == nil && r.ExitCode == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return errors.New("native egress proxy did not become ready")
+}
