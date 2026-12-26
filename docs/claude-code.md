@@ -1,6 +1,7 @@
 # Constrained Claude Code integration (APG tools)
 
-This page describes the constrained MCP adapter.
+For the default native-container runner, see [Native Claude Code](native-claude-code.md).
+This page describes the optional constrained MCP adapter.
 
 APG can also run the installed host Claude Code CLI as an external agent:
 

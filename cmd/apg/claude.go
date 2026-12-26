@@ -25,8 +25,8 @@ func validateAgentOptions(o runOpts, fs *flag.FlagSet) error {
 		return fmt.Errorf("unknown agent %q", o.agent)
 	}
 	if o.agent == "claude-code" {
-		if o.claudeMode != "apg-tools" {
-			return errors.New("--claude-mode must be apg-tools")
+		if o.claudeMode != "native" && o.claudeMode != "apg-tools" {
+			return errors.New("--claude-mode must be native or apg-tools")
 		}
 		switch o.claudePermissions {
 		case "bypassPermissions", "acceptEdits", "default", "auto":
