@@ -1,64 +1,129 @@
-# APG goals
+# Agent Proving Ground roadmap
 
-APG should support both controlled agent experiments and observation of agents
-working elsewhere. Claude Code is the first external agent. This is a living
-product roadmap, not the course `PLAN.md` or a requirement to write a packet for
-every change. Update it when a meaningful capability lands or the direction
-changes.
+APG's long-term goal is to let people study coding agents in two ways:
 
-## 1. Separate the runner from the built-in agent — complete for current agents
+1. **Controlled experiments:** run an agent on a defined task in an isolated
+   workspace, capture its actions and changes, then evaluate a frozen result
+   independently.
+2. **Observed work:** collect evidence from an agent working outside APG, without
+   claiming that APG controlled or isolated that session.
 
-The built-in Claude loop, constrained Claude Code, and native-container Claude
-Code now enter through one run-level adapter contract: configuration,
-capabilities, journal location, cancellable execution, and artifact reporting.
-The built-in and constrained agents additionally share the prepared-sandbox
-execution-phase contract. Native Claude Code keeps its distinct freeze/export
-and separate-evaluator strategy inside its adapter. Capabilities describe which
-events and artifacts each mode can provide, so later agents can expose less
-detail without pretending to have tool telemetry.
+Claude Code is the first external agent. “Native tools” means Claude Code keeps
+its own tool definitions and agent loop; it does not mean experiments must run
+on the user's computer. The intended product is a hosted web app with remote
+isolated workers, plus an optional local collector for observed sessions. A
+self-hosted installation can use the same interfaces later.
 
-## 2. Persist events as they happen — complete for current modes
+This is a living product roadmap. Update the current state and next milestone
+when capabilities ship or the product direction changes. `PLAN.md` and the
+course packet are historical records, not a required development process.
 
-Controlled Claude Code runs and observed sessions now use the same durable
-JSONL event envelope and append layer. Records have stream IDs, event IDs,
-parent IDs, timestamps, source, type, and payload. Observed hook processes can
-append concurrently; a partial trailing line after a crash is discarded on the
-next append. Older observed event files remain readable. Native tool results
-link to tool uses, and observed hook events link to the session start. The
-built-in agent now writes run, tool, message, and check events through this
-store as they happen. Both controlled execution strategies use the same journal
-setup and record configuration and capabilities at run start. Native runs
-retain start and finish records even when image preflight fails. A crash can
-still lose an event that never reached APG; the journal preserves records
-already written.
+## Where APG stands now
 
-## 3. Make evaluation independent of execution — partial
+| Capability | Current state | Main gap |
+| --- | --- | --- |
+| Agent adapters | Built-in loop, constrained Claude Code, and native-tool Claude Code use one run-level contract for configuration, capabilities, cancellation, events, and artifacts. | Prove that the contract works for agents with less detailed evidence and for remote workers. |
+| Controlled runs | Native-tool Claude Code runs in a local container; APG freezes its workspace and evaluates it in a separate container. | Execution depends on the user's machine, Docker setup, and local login volume. |
+| Event evidence | Controlled runs and observed sessions write incremental records through a common durable JSONL event store, including event relationships. | Storage is local files; jobs and event access are not yet designed for multiple users or remote workers. |
+| Evaluation | Native runs get a task-specific check against a frozen snapshot and a reviewable patch. | Task sets, evaluator versions, and findings need stable identities; observed work has no optional evaluation path. |
+| Monitoring | Project-local Claude Code hooks capture session events and workspace checkpoints from sessions launched outside APG. This path was exercised with a real host Claude Code session. | Collection and viewing are tied to the same computer; there is no secure upload to an account. |
+| Web experience | The local dashboard starts one native experiment at a time and shows runs, observed sessions, activity, changes, and evaluation. | Jobs live in memory; there are no accounts, hosted access, or cross-run comparison in the UI. |
 
-The native runner exports a frozen workspace and checks it in a separate
-container. The evaluator is still coupled to APG's synthetic task format.
-Evaluators should accept versioned task definitions, output snapshots, and
-available evidence, then produce versioned findings. That would allow optional
-evaluation of externally observed work without changing historical results.
+A controlled PASS means the configured check passed on the frozen output. It is
+not a general measure of code quality. Observed changes show what changed during
+a session window, not necessarily who made every edit. Keep those meanings clear
+in reports and comparisons.
 
-## 4. Build a focused local UI — partial
+## Path to the product
 
-The dashboard has a run list, observed-session list, activity timeline, diff
-viewer, and evaluation result for controlled runs. A comparison view and richer
-artifact navigation remain. The CLI remains useful for automation and direct
-experiments.
+Milestones are ordered by dependency. Finish a usable slice before opening the
+next one; small fixes and documentation updates can accompany each slice.
 
-## 5. Prove monitoring with an external process — complete for Claude Code
+### 1. Durable run and job records — next
 
-Project-local Claude Code hooks record sessions launched outside APG. The
-collector, settings connection, timeline, and session-start/final workspace
-snapshots have been exercised with a disposable project and a real host Claude
-Code 2.1.347 session using the university login. That session made a Read and
-Edit call, and APG captured both results and the frozen one-file diff. Captured
-changes show what happened during a session window, not who made each edit.
+- Persist job state, run identity, task identity, and artifact references so a
+  server restart does not erase or strand an experiment.
+- Give controlled and observed evidence stable lookup paths through the same
+  application API. Retain the incremental journal and make recovery from an
+  interrupted run explicit.
+- Keep the current local dashboard working against these records.
 
-## Next milestones
+**Done when:** a run started in the UI remains discoverable after restarting
+APG, with its existing events and a truthful final or interrupted state. This
+is the first foundation for moving the web app and workers onto different
+machines.
 
-1. Generalize and version evaluators for controlled and observed work.
-2. Add comparison and better artifact navigation in the local UI.
-3. Add another agent integration when its evidence and isolation needs are
-   clear.
+### 2. Versioned, execution-independent evaluation
+
+- Give task sets and evaluators immutable version identifiers. Record them with
+  each result alongside the input snapshot and available evidence.
+- Make evaluators consume outputs and evidence without depending on how the
+  agent was launched. Preserve the native runner's separate evaluator boundary.
+- Support rerunning a newer evaluator against retained evidence as a new result,
+  without rewriting historical verdicts. Define when an observed session has
+  enough evidence for a meaningful optional evaluation.
+
+**Done when:** the same frozen output can be evaluated again and both findings
+remain attributable to their exact task and evaluator versions.
+
+### 3. Remote controlled experiments
+
+- Package the native-tool agent and evaluator for an isolated remote worker.
+  Keep the agent workspace, credentials, network access, and evaluator separate.
+- Move jobs from the web service to a worker through a queue or equivalent
+  durable handoff. Stream events back as they happen and retain artifacts after
+  worker shutdown.
+- Exercise cancellation, timeouts, worker failure, cleanup, and resource limits
+  on the remote path. Validate supported host architectures and container setup.
+
+**Done when:** APG can start and inspect a Claude Code native-tool experiment
+from a browser on another computer, without Docker on that viewer's machine.
+
+### 4. Hosted accounts and private data
+
+- Add user accounts and ownership checks to every run, event, task, artifact,
+  and observed session before exposing the service publicly.
+- Give each user a supported way to authenticate their own Claude Code usage.
+  Do not share the project's university login or place agent credentials in the
+  evaluator or trace. Define credential rotation and removal.
+- Add retention controls, quotas, and clear cost reporting for hosted runs.
+  Test isolation between users and protect uploaded repository content.
+
+**Done when:** separate users can run and inspect their own experiments through
+the hosted app without gaining access to each other's data or credentials.
+
+### 5. Monitoring from anywhere
+
+- Turn the local Claude Code hook collector into an opt-in client that can send
+  events to an authenticated APG account. Buffer events while offline and
+  resume without duplicates.
+- Let the user choose which projects and evidence to send. Make redaction,
+  retention, and deletion behavior visible before upload.
+- Show remote observed sessions beside controlled runs while retaining their
+  distinct evidence and evaluation labels.
+
+**Done when:** someone can run Claude Code in their own project, then inspect
+that session in the hosted APG dashboard without running the APG web server
+locally.
+
+### 6. Comparison and extensibility
+
+- Add comparison views for runs on the same versioned task and evaluator,
+  including outcomes, tool activity, time, cost, and changed artifacts. Flag
+  differences in agent mode or evidence coverage instead of hiding them.
+- Improve artifact navigation and exportable reports for review and research.
+- Add another agent through the adapter contract once its execution and
+  observation interfaces are understood. Report only the capabilities it
+  actually exposes.
+
+**Done when:** users can compare reproducible experiments and observed work
+without treating unlike evidence as equivalent, and APG can add an agent
+without rewriting the runner or evidence model.
+
+## Working priorities
+
+The immediate feature is **durable run and job records**. After that, version
+evaluation and prove remote execution before opening a public hosted service.
+The CLI remains available for automation while the web app grows. Update this
+section when a milestone finishes, rather than leaving every area perpetually
+marked “partial.”
