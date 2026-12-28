@@ -6,18 +6,18 @@ product roadmap, not the course `PLAN.md` or a requirement to write a packet for
 every change. Update it when a meaningful capability lands or the direction
 changes.
 
-## 1. Separate the runner from the built-in agent — partial
+## 1. Separate the runner from the built-in agent — complete for current agents
 
-The built-in Claude loop and constrained Claude Code now use one execution-phase
-adapter contract. Each declares configuration and capabilities; the runner
-supplies cancellation through the execution context and a durable event sink,
-and adapters report saved artifacts. The built-in loop no longer owns setup,
-final evaluation, or cleanup. Native-container Claude Code still has a separate
-container/export lifecycle and has not been migrated to this adapter contract.
-Capability reporting will matter more as agents with only logs or final
-artifacts are added.
+The built-in Claude loop, constrained Claude Code, and native-container Claude
+Code now enter through one run-level adapter contract: configuration,
+capabilities, journal location, cancellable execution, and artifact reporting.
+The built-in and constrained agents additionally share the prepared-sandbox
+execution-phase contract. Native Claude Code keeps its distinct freeze/export
+and separate-evaluator strategy inside its adapter. Capabilities describe which
+events and artifacts each mode can provide, so later agents can expose less
+detail without pretending to have tool telemetry.
 
-## 2. Persist events as they happen — partial
+## 2. Persist events as they happen — complete for current modes
 
 Controlled Claude Code runs and observed sessions now use the same durable
 JSONL event envelope and append layer. Records have stream IDs, event IDs,
@@ -26,9 +26,11 @@ append concurrently; a partial trailing line after a crash is discarded on the
 next append. Older observed event files remain readable. Native tool results
 link to tool uses, and observed hook events link to the session start. The
 built-in agent now writes run, tool, message, and check events through this
-store as they happen. Native-container Claude Code still writes its journal
-from its separate lifecycle; common lifecycle handling across all execution
-modes remains.
+store as they happen. Both controlled execution strategies use the same journal
+setup and record configuration and capabilities at run start. Native runs
+retain start and finish records even when image preflight fails. A crash can
+still lose an event that never reached APG; the journal preserves records
+already written.
 
 ## 3. Make evaluation independent of execution — partial
 
@@ -45,7 +47,7 @@ viewer, and evaluation result for controlled runs. A comparison view and richer
 artifact navigation remain. The CLI remains useful for automation and direct
 experiments.
 
-## 5. Prove monitoring with an external process — partial
+## 5. Prove monitoring with an external process — complete for Claude Code
 
 Project-local Claude Code hooks record sessions launched outside APG. The
 collector, settings connection, timeline, and session-start/final workspace
@@ -56,7 +58,7 @@ changes show what happened during a session window, not who made each edit.
 
 ## Next milestones
 
-1. Bring the native-container runner into the adapter lifecycle without
-   weakening its frozen export and separate evaluator boundary.
-2. Generalize and version evaluators for controlled and observed work.
-3. Add comparison and better artifact navigation in the local UI.
+1. Generalize and version evaluators for controlled and observed work.
+2. Add comparison and better artifact navigation in the local UI.
+3. Add another agent integration when its evidence and isolation needs are
+   clear.

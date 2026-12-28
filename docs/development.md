@@ -7,11 +7,11 @@ execution and snapshot handling are in `internal/sandbox/`; traces and checks
 are in `internal/trace/` and `internal/stop/`. Durable event records are in
 `internal/eventstore/`. The synthetic tasks live in `tasks/`.
 
-The built-in loop and constrained Claude Code adapter share APG's prepared
-sandbox and checker. Their adapters report configuration and capabilities,
-execute under a cancellable context, write through the runner's event sink,
-and report exported artifacts. Native Claude Code keeps its own container and
-evaluator lifecycle for now; see the [roadmap](../GOALS.md).
+All controlled agents use the run-level adapter contract for configuration,
+capabilities, cancellable execution, journaling, and artifacts. The built-in
+loop and constrained Claude Code share APG's prepared sandbox and checker.
+Native Claude Code uses its own freeze/export and separate-evaluator strategy
+inside the same run-level contract; see the [roadmap](../GOALS.md).
 
 From the repository root:
 
