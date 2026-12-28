@@ -1,17 +1,21 @@
 # Developing APG
 
-APG is a Go project. Its main command and local web server are in `cmd/apg/`;
-the controlled agent adapter contract is in `cmd/apg/adapter.go`, and Claude
-Code integration and tool-event parsing are in `internal/claudecode/`. Task
-execution and snapshot handling are in `internal/sandbox/`; traces and checks
-are in `internal/trace/` and `internal/stop/`. Durable event records are in
-`internal/eventstore/`. The synthetic tasks live in `tasks/`.
+APG is a Go application with a local CLI and dashboard. Tushar decides product direction; contributors implement, test, and document the resulting behavior. Keep changes in focused commits and push the working branch to the personal GitHub repository periodically.
 
-All controlled agents use the run-level adapter contract for configuration,
-capabilities, cancellable execution, journaling, and artifacts. The built-in
-loop and constrained Claude Code share APG's prepared sandbox and checker.
-Native Claude Code uses its own freeze/export and separate-evaluator strategy
-inside the same run-level contract; see the [roadmap](../GOALS.md).
+## Code map
+
+| Area | Location |
+| --- | --- |
+| CLI, dashboard, jobs, agent adapters, evaluation records | `cmd/apg/` |
+| Native Claude Code execution and isolation | `internal/claudecode/`, `sandbox/claude-native/`, `sandbox/egress/` |
+| Original kind-based runner and builtin loop | `internal/sandbox/`, `internal/loop/`, `internal/policy/`, `internal/stop/` |
+| Durable event journal | `internal/eventstore/` |
+| Controlled trace schema | `internal/trace/` |
+| Task fixtures and checks | `tasks/` |
+
+The built-in loop, constrained Claude Code, and native Claude Code use one run-level adapter contract for configuration, capabilities, cancellation, events, and artifacts. Native runs freeze the agent workspace and check it in a separate container. Observed sessions use project hooks; they are not controlled runs. See [product behavior](product-overview.md), [native execution](native-claude-code.md), and [data formats](trace-schema.md).
+
+## Build and test
 
 From the repository root:
 
@@ -21,20 +25,6 @@ go test -short ./...
 go vet ./...
 ```
 
-The short suite skips checks that need running containers. With the relevant
-Docker and kind setup available, run `go test ./...` for the full suite.
-Fixture tests verify harness behavior without making model calls; label live
-model runs separately when reporting results. See the
-[native runner guide](native-claude-code.md) for image builds and login setup.
+The short suite skips container-dependent tests. With Docker and the relevant local setup available, run `go test ./...` for the full suite. Fixture tests exercise behavior without model calls; report live Claude Code runs separately. The [native guide](native-claude-code.md) covers image builds and login.
 
-Keep each feature in a focused commit and push the working branch to the
-personal GitHub repository. Update the relevant guide when a command, data
-format, product behavior, or important limitation changes. Keep the README
-useful as an entry point; put detailed setup or architecture in the guide that
-owns it. There is no course-style packet, milestone form, or document approval
-step for new work.
-
-Preserve historical results and task evidence. If a check or task definition
-changes, record it as a new version rather than silently making old outcomes
-mean something different. The [course release section](../README.md#original-course-release-historical)
-and numbered `docs/` packet are historical references.
+Inspect before changing code and preserve user work. Keep credentials out of code and traces, use explicit authentication paths, and never pass agent credentials into the evaluator. Keep controlled execution isolated and evaluation independent. When a task or checker changes, record a new version so older results keep their original meaning. Update the owning guide for changes to setup, behavior, data formats, or material limits. The [roadmap](roadmap.md) tracks shipped capabilities and the next product milestone.

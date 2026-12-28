@@ -1,6 +1,6 @@
 package main
 
-// apg show (PLAN.md T3.4): a step-by-step printout of one trace, readable
+// apg show: a step-by-step printout of one trace, readable
 // in an 80-column terminal. It reads v1 traces strictly (trace.Decode) and
 // shows only the header of a v0 trace.
 

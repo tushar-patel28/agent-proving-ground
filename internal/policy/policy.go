@@ -3,7 +3,7 @@
 // never executed: the loop records it in the trace with the rule and reason
 // and tells the model why.
 //
-// The rules (PLAN.md T2.1):
+// The rules:
 //
 //  1. tool:       only tools listed in the task's contract.
 //  2. path:       file paths must resolve inside /workspace. ".." and

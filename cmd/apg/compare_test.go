@@ -50,7 +50,7 @@ func loadReal(t *testing.T, text string) *side {
 }
 
 // TestCompareT51MatchesDocs07 checks apg compare's numbers on the T5.1
-// held-out runs against the two tables in docs/07-evidence.md ("Held-out
+// held-out runs against the historical course evidence tables ("Held-out
 // results (T5.1)"), copied here by hand. If one differs, the fix is not to
 // edit docs/07 to match: find out which one is wrong first.
 func TestCompareT51MatchesDocs07(t *testing.T) {

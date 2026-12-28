@@ -1,4 +1,4 @@
-// Package stop is the stop condition (PLAN.md T2.3). After every agent
+// Package stop is the stop condition. After every agent
 // step the harness fingerprints /workspace; if it changed, the harness runs
 // the hidden check, and a pass stops the run. A failed check only tells the
 // model that the task is not complete yet. When the agent ends its turn,

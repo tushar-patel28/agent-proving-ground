@@ -1,4 +1,4 @@
-// Package gate is the human gate (PLAN.md T2.4): it decides what of the
+// Package gate is the human gate: it decides what of the
 // agent's changes is written outside the pod. Two kinds of copy can leave:
 // an approved patch, and, when the gate defers, a pending patch written to
 // out/ for later review, which nothing applies (D34). After the run's

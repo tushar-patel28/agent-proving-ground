@@ -1,4 +1,4 @@
-// Package contracts holds the prompt contracts compared in T5.1 (PLAN.md).
+// Package contracts holds the prompt contracts compared in T5.1.
 // A prompt contract is the system prompt the agent gets, and nothing else:
 // the task-message template, the tool definitions, and the not-complete
 // note live in internal/loop and are the same for every contract.

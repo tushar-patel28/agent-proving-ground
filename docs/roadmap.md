@@ -15,8 +15,8 @@ isolated workers, plus an optional local collector for observed sessions. A
 self-hosted installation can use the same interfaces later.
 
 This is a living product roadmap. Update the current state and next milestone
-when capabilities ship or the product direction changes. `PLAN.md` and the
-course packet are historical records, not a required development process.
+when capabilities ship or the product direction changes. The earlier course
+plan remains available in Git history and is not a development process.
 
 ## APG v1 release boundary
 

@@ -1,6 +1,6 @@
 package main
 
-// apg compare (PLAN.md T5.3): set two groups of evals side by side, per
+// apg compare: set two groups of evals side by side, per
 // task and in totals, from results/eval-log.jsonl and the traces it cites.
 // It is read-only: no model calls, no sandbox, no API key, no files written.
 //
