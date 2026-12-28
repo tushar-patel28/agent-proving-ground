@@ -8,12 +8,14 @@ changes.
 
 ## 1. Separate the runner from the built-in agent — partial
 
-Claude Code has a constrained APG-tools adapter and a native-container runner.
-The original built-in Claude loop still has its own execution path. A shared
-agent adapter with explicit configuration, execution, cancellation, event,
-artifact, and capability contracts has not been extracted yet. Capability
-reporting should allow detailed tool events for some agents and only logs or
-final artifacts for others.
+The built-in Claude loop and constrained Claude Code now use one execution-phase
+adapter contract. Each declares configuration and capabilities; the runner
+supplies cancellation through the execution context and a durable event sink,
+and adapters report saved artifacts. The built-in loop no longer owns setup,
+final evaluation, or cleanup. Native-container Claude Code still has a separate
+container/export lifecycle and has not been migrated to this adapter contract.
+Capability reporting will matter more as agents with only logs or final
+artifacts are added.
 
 ## 2. Persist events as they happen — partial
 
@@ -23,8 +25,10 @@ parent IDs, timestamps, source, type, and payload. Observed hook processes can
 append concurrently; a partial trailing line after a crash is discarded on the
 next append. Older observed event files remain readable. Native tool results
 link to tool uses, and observed hook events link to the session start. The
-built-in agent still needs to use this store. A shared lifecycle and capability
-contract for all adapters also remains.
+built-in agent now writes run, tool, message, and check events through this
+store as they happen. Native-container Claude Code still writes its journal
+from its separate lifecycle; common lifecycle handling across all execution
+modes remains.
 
 ## 3. Make evaluation independent of execution — partial
 
@@ -52,8 +56,7 @@ changes show what happened during a session window, not who made each edit.
 
 ## Next milestones
 
-1. Extract the built-in loop behind a shared adapter contract with explicit
-   configuration, capabilities, cancellation, events, and artifacts. Route its
-   events into the shared store.
+1. Bring the native-container runner into the adapter lifecycle without
+   weakening its frozen export and separate evaluator boundary.
 2. Generalize and version evaluators for controlled and observed work.
 3. Add comparison and better artifact navigation in the local UI.

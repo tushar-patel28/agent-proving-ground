@@ -1,10 +1,17 @@
 # Developing APG
 
 APG is a Go project. Its main command and local web server are in `cmd/apg/`;
-agent adapters and tool-event parsing are in `internal/claudecode/`; task
+the controlled agent adapter contract is in `cmd/apg/adapter.go`, and Claude
+Code integration and tool-event parsing are in `internal/claudecode/`. Task
 execution and snapshot handling are in `internal/sandbox/`; traces and checks
-are in `internal/trace/` and `internal/stop/`. The synthetic tasks live in
-`tasks/`.
+are in `internal/trace/` and `internal/stop/`. Durable event records are in
+`internal/eventstore/`. The synthetic tasks live in `tasks/`.
+
+The built-in loop and constrained Claude Code adapter share APG's prepared
+sandbox and checker. Their adapters report configuration and capabilities,
+execute under a cancellable context, write through the runner's event sink,
+and report exported artifacts. Native Claude Code keeps its own container and
+evaluator lifecycle for now; see the [roadmap](../GOALS.md).
 
 From the repository root:
 
