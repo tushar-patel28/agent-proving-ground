@@ -51,7 +51,7 @@ token formats, but does not provide general secret detection. Review artifacts
 before sharing them. Neither native tool observations nor hooks are a complete
 operating-system audit.
 
-The course packet and original builtin runner remain available in the
-[historical README](../README.md#original-course-release-historical). Their
-results should not be compared directly with native-container runs without
-accounting for the different tools and execution environments.
+The original built-in runner is still supported. Its constrained tools and
+execution environment differ from native-container runs, so compare results
+only with those differences made explicit. The earlier course reports remain
+in Git history.

@@ -70,7 +70,7 @@ func TestValidate(t *testing.T) {
 }
 
 func TestEveryPlanExitReasonIsValid(t *testing.T) {
-	// The fixed list from PLAN.md T2.2.
+	// The fixed list used by the runner.
 	for _, r := range []string{"check_passed", "check_failed", "budget_steps", "budget_tokens",
 		"budget_cost", "timeout", "policy_violation_limit", "gate_refused", "gate_deferred", "error"} {
 		if !ValidExitReason(r) {

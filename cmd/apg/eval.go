@@ -1,9 +1,9 @@
 package main
 
-// apg eval (PLAN.md T3.3): run every task of a split set through the same
+// apg eval: run every task of a split set through the same
 // code path as apg run, compare each verdict with the task's expected
 // outcome, print a results table, and append a record to
-// results/eval-log.jsonl (and regenerate results/EVAL-LOG.md).
+// results/eval-log.jsonl.
 //
 // The gate always defers in eval: it is set by eval mode (gate.Config.Batch),
 // never inferred from stdin. Each run's diff is copied to
@@ -188,7 +188,7 @@ func parseEvalArgs(args []string) (evalOpts, error) {
 }
 
 // errHeldOut is the held-out guard's refusal.
-var errHeldOut = errors.New("held-out is reserved for T5.1 (docs/07-evidence.md); pass --held-out-ok to run it")
+var errHeldOut = errors.New("held-out is reserved for T5.1; pass --held-out-ok to run it")
 
 // checkHeldOut refuses the held-out set unless --held-out-ok was given.
 func checkHeldOut(o evalOpts) error {

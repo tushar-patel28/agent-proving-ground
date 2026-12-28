@@ -79,10 +79,9 @@ login credentials nor API environment variables are supplied to the evaluator.
    volumes, proxy, and internal network; retain only evidence and the login volume.
 
 The separate evaluator prevents agent environment changes from determining the
-result. It does not make the existing task checks complete or immune to malicious
-code imported by pytest; the recorded limits in `FAILURES.md` still apply. Changes
-to protected test files fail their existing hash checks. Added hidden tests and
-more rigorous evaluator protocols remain future work.
+result. Task checks can still be incomplete or affected by code they execute
+through pytest. Changes to protected test files fail their existing hash checks.
+Review the patch as well as the verdict.
 
 ## Explicit experiment settings
 
@@ -141,55 +140,8 @@ recheck. A patch alone may omit files and cannot stand in for that snapshot.
 
 ## Validation status
 
-For the v1.2 release, the full Go suite ran against Docker. The native lifecycle
-fixtures passed for a repair, test tampering, and timeout; the observed
-evaluation fixture also passed. A real dashboard-started Claude Code 2.1.347
-run on task 001 passed with two recorded native tool calls, a saved patch, and a
-versioned independent finding. Rechecking that frozen output added a second
-PASS finding without changing the original trace; both survived a dashboard
-restart.
+For APG v1.2, the full Go suite passed with Docker. Container fixtures covered successful repair, test tampering, timeout, cleanup, network boundaries, and the separate evaluator without making model calls. The university-login path was also exercised with real native Claude Code runs. A dashboard-started task 001 experiment passed with two recorded native tool calls and a saved patch; rechecking its frozen output added a second PASS finding, and both findings remained available after a dashboard restart.
 
-Real Docker fixture tests exercised the complete native lifecycle without model
-calls: a correct repair passed, test tampering failed, a timeout still ran final
-evaluation, source files stayed unchanged, and run containers were removed.
-Boundary tests exercised model-domain connectivity, denied unrelated/proxy-private
-destinations, blocked direct egress, and a credential-free network-disabled evaluator.
-These are fixtures, not claims of a successful native Claude Code model run.
+The implementation pins Claude Code 2.1.347 in its container image. Actual image IDs and reported CLI/model versions are recorded per run. These checks were performed on macOS with Apple silicon; full native operation elsewhere has not been validated. API-key mode has not been validated with a live native model call.
 
-After the one-time Docker sign-in, the university-login path was validated with
-two real native Claude Code runs on Dec 26, 2026. Neither run used API-key auth.
-APG does not silently use the existing API key.
-
-Official interfaces: [development containers](https://code.claude.com/docs/en/devcontainer),
-[authentication](https://code.claude.com/docs/en/authentication),
-[CLI reference](https://code.claude.com/docs/en/cli-reference).
-
-Final validation on Dec 25, 2026: `go test -count=1 ./...`,
-`go test -short -race ./...`, `go build -o bin/apg ./cmd/apg`, and `go vet ./...`
-passed with Docker running. The default native command stopped at its explicit
-missing-login preflight (`20261225T230302Z-9148d5f0038eff96`); it made no model call
-and did not fall back to API billing. Runtime resources were removed afterward.
-
-
-### Live university-login verification — Dec 26, 2026
-
-| Task | Run ID | Result | Observed native calls | Claude Code turns | Final evaluator checks |
-|---|---|---|---|---|---|
-| 001: arithmetic repair | `20261226T055252Z-6ecd4faf49fbec41` | PASS | 2 Bash calls | 3 | 1 |
-| 007: three-file booking repair | `20261226T055312Z-e76d8457c81b8655` | PASS | 2 Bash calls | 3 | 1 |
-
-Both used Claude Code 2.1.347, model `claude-opus-5-5`, native-container mode, and
-`auth=login`. The advertised tool inventory included Bash, Read, Edit, Write,
-and the other native tools; Claude Code chose Bash for these repairs. APG did
-not replace them with its MCP tools. Each agent exited successfully before its
-final snapshot was evaluated in a distinct, network-disabled container.
-
-Task 001 changed floor division to normal division. Task 007 corrected minute
-conversion, booking sort order, and interval overlap. Both patches were deferred
-for review, not applied. CLI usage estimates were $0.2116036 and $0.1406322
-respectively; subscription usage estimates are not API invoices.
-
-Full traces and incremental journals are in the local ignored `traces/` directory,
-with pending patches in `out/<run-id>/pending.patch`. No cleanup errors were
-recorded, and no managed runtime containers, networks, or temporary workspace
-volumes remained afterward. The dedicated login volume persists for later runs.
+Official interface references: [development containers](https://code.claude.com/docs/en/devcontainer), [authentication](https://code.claude.com/docs/en/authentication), and [CLI reference](https://code.claude.com/docs/en/cli-reference).

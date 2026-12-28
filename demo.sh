@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# demo.sh: the quick path (T7.1, docs/08-artifact.md). It checks the tools,
+# demo.sh: the original kind-runner quick path. It checks the tools,
 # builds apg and the sandbox image, makes sure the kind cluster "apg" exists
 # with the sandbox config, loads the image, and runs task 001 once.
 #

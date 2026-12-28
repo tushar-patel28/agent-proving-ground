@@ -27,8 +27,7 @@ const SchemaVersion = 1
 
 // ExitReason says why a run stopped. It is its own type (a string
 // underneath), so a function that takes an ExitReason cannot be handed
-// any other string by mistake. The values are the fixed list from
-// PLAN.md T2.2.
+// any other string by mistake. The values are the fixed list used by the runner.
 //
 // check_passed / check_failed: the agent loop ended on its own (the model
 // stopped calling tools, refused, or hit the per-reply max_tokens), and

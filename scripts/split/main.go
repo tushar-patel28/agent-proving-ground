@@ -1,5 +1,4 @@
-// Command split draws the dev / held-out split of the task suite (PLAN.md
-// T3.2) from a seed, prints the draw, and writes tasks/split.json.
+// Command split draws the dev / held-out split of the task suite from a seed, prints the draw, and writes tasks/split.json.
 //
 //	go run ./scripts/split -seed 42
 //
@@ -15,7 +14,7 @@
 // so the split depends only on the seed, not on a Go version's random
 // number generator.
 //
-// split.json is frozen once committed (CLAUDE.md): this command refuses to
+// split.json is frozen once committed: this command refuses to
 // overwrite it.
 package main
 
