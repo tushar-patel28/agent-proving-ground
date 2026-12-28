@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -37,27 +35,32 @@ type claudeHookInput struct {
 }
 
 type observedEvent struct {
-	At        time.Time `json:"at"`
-	Event     string    `json:"event"`
-	Tool      string    `json:"tool,omitempty"`
-	ToolID    string    `json:"tool_id,omitempty"`
-	Input     string    `json:"input,omitempty"`
-	Output    string    `json:"output,omitempty"`
-	IsError   bool      `json:"is_error,omitempty"`
-	Reason    string    `json:"reason,omitempty"`
-	Project   string    `json:"project"`
-	SessionID string    `json:"session_id"`
+	At         time.Time `json:"at"`
+	Event      string    `json:"event"`
+	Tool       string    `json:"tool,omitempty"`
+	ToolID     string    `json:"tool_id,omitempty"`
+	Input      string    `json:"input,omitempty"`
+	Output     string    `json:"output,omitempty"`
+	IsError    bool      `json:"is_error,omitempty"`
+	Reason     string    `json:"reason,omitempty"`
+	Project    string    `json:"project"`
+	SessionID  string    `json:"session_id"`
+	Snapshot   string    `json:"snapshot,omitempty"`
+	Changes    []string  `json:"changes,omitempty"`
+	ChangeNote string    `json:"change_note,omitempty"`
 }
 
 type observedSession struct {
-	ID        string          `json:"id"`
-	SessionID string          `json:"session_id"`
-	Project   string          `json:"project"`
-	StartedAt time.Time       `json:"started_at"`
-	LastAt    time.Time       `json:"last_at"`
-	Ended     bool            `json:"ended"`
-	Events    []observedEvent `json:"events,omitempty"`
-	Patch     string          `json:"patch,omitempty"`
+	ID         string          `json:"id"`
+	SessionID  string          `json:"session_id"`
+	Project    string          `json:"project"`
+	StartedAt  time.Time       `json:"started_at"`
+	LastAt     time.Time       `json:"last_at"`
+	Ended      bool            `json:"ended"`
+	Events     []observedEvent `json:"events,omitempty"`
+	Patch      string          `json:"patch,omitempty"`
+	Changes    []string        `json:"changes,omitempty"`
+	ChangeNote string          `json:"change_note,omitempty"`
 }
 
 var observedIDArg = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -145,6 +148,45 @@ func recordObserved(dataDir, project string, input io.Reader) error {
 		return err
 	}
 	name := e.At.Format("20060102T150405.000000000") + "-" + hex.EncodeToString(b) + ".json"
+	snapshotName := strings.TrimSuffix(name, ".json")
+	if h.Event == "SessionStart" || h.Event == "SessionEnd" {
+		kind := "start"
+		if h.Event == "SessionEnd" {
+			kind = "end"
+		}
+		snapshot, snapErr := saveWorkspaceSnapshot(project, dir, snapshotName, kind)
+		if snapErr != nil {
+			e.ChangeNote = "Workspace snapshot unavailable: " + snapErr.Error()
+		} else {
+			e.Snapshot = snapshotName
+			if !snapshot.Complete {
+				e.ChangeNote = strings.Join(snapshot.Notes, "; ")
+			}
+		}
+	}
+	if h.Event == "PostToolUse" || h.Event == "PostToolUseFailure" || h.Event == "SessionEnd" {
+		startName := latestStartSnapshot(dir)
+		if startName == "" {
+			e.ChangeNote = "Session-start baseline unavailable; changes cannot be compared"
+		} else {
+			baseline, baseErr := readWorkspaceSnapshot(dir, startName)
+			current := observedSnapshot{}
+			var currentErr error
+			if h.Event == "SessionEnd" && e.Snapshot != "" {
+				current, currentErr = readWorkspaceSnapshot(dir, e.Snapshot)
+			} else {
+				current, currentErr = captureWorkspace(project, "", "checkpoint", false)
+			}
+			if baseErr == nil && currentErr == nil {
+				e.Changes = changedSince(baseline, current)
+				if !baseline.Complete || !current.Complete {
+					e.ChangeNote = "Capture limit reached; changed-file list may be incomplete"
+				}
+			} else {
+				e.ChangeNote = "Workspace checkpoint unavailable"
+			}
+		}
+	}
 	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -200,33 +242,32 @@ func readObserved(dataDir, id string, details bool) (observedSession, error) {
 	s.Ended = lastEvent == "SessionEnd"
 	if details {
 		sort.Slice(s.Events, func(i, j int) bool { return s.Events[i].At.Before(s.Events[j].At) })
+		var startName, endName string
+		for _, e := range s.Events {
+			if e.Event == "SessionStart" && e.Snapshot != "" {
+				startName = e.Snapshot
+				endName = ""
+			}
+			if e.Event == "SessionEnd" && e.Snapshot != "" {
+				endName = e.Snapshot
+			}
+			if e.Event == "PostToolUse" || e.Event == "PostToolUseFailure" || e.Event == "SessionEnd" {
+				s.Changes = e.Changes
+				s.ChangeNote = e.ChangeNote
+			}
+		}
 		if len(s.Events) > 1000 {
 			s.Events = s.Events[len(s.Events)-1000:]
 		}
-		s.Patch = observedPatch(s.Project)
+		if startName != "" && endName != "" && s.Ended {
+			s.Patch = snapshotDiff(dir, startName, endName)
+		} else if startName != "" {
+			s.Patch = "Tracked-file diff is captured when the session ends. Changed-file checkpoints appear below."
+		} else {
+			s.Patch = "Session-start baseline unavailable."
+		}
 	}
 	return s, nil
-}
-
-// The patch is a live view of the project's tracked files. It may contain
-// changes by a person or another process, so it is never an APG verdict.
-func observedPatch(project string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", project, "-c", "diff.external=", "diff", "--no-ext-diff", "--no-textconv", "HEAD", "--")
-	var b boundedOutput
-	cmd.Stdout = &b
-	err := cmd.Run()
-	if err != nil {
-		return "Tracked-file diff unavailable."
-	}
-	if b.truncated {
-		return b.buf.String() + "\n[truncated]"
-	}
-	if b.buf.Len() == 0 {
-		return "No tracked-file changes in the current workspace. Untracked files are not included."
-	}
-	return b.buf.String()
 }
 
 type boundedOutput struct {

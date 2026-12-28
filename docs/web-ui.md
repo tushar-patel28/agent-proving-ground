@@ -37,12 +37,24 @@ To stop observing that project, remove the APG `observe-hook` handlers from
 `.claude/settings.local.json`. Previously recorded events remain in `observed/`
 until you remove them.
 
-An observed session is **not isolated or independently evaluated** by APG. Its
-Changes tab shows the project's current tracked-file diff, which can include
-edits by you or other processes; untracked files are omitted. It has no PASS/FAIL
-verdict. Hook tool input and response text are stored locally, truncated at
-8 KiB per field. Common Anthropic and GitHub token formats are redacted, but
-this is not a general secret scanner. Do not share `observed/` without review.
+An observed session is **not isolated or independently evaluated** by APG. At
+session start, APG captures a bounded baseline of Git-listed project files.
+After each tool result it records which files differ from that baseline. At
+session end it saves a second snapshot, so the Changes tab's tracked-file diff
+does not drift when the project changes later. Pre-existing edits are excluded.
+Untracked file names and hashes are compared, but their contents are not saved
+or shown in the diff. `.claude/`, symlinks, and files beyond the capture limits
+are skipped. The limits are 2,000 files, 16 MiB total, and 2 MiB per file;
+incomplete captures are marked in the session. If the session-start hook did
+not run, APG cannot reconstruct the baseline.
+
+The changes occurred within the observed session window; APG cannot establish
+which actor made them when people or other processes work concurrently. The
+session has no PASS/FAIL verdict. Hook tool input and response text are stored
+locally, truncated at 8 KiB per field. Tracked-file snapshots can contain
+project content. Common Anthropic and GitHub token formats are redacted from
+tool text, but this is not a general secret scanner. Do not share `observed/`
+without review.
 
 The server binds only to `127.0.0.1` and accepts experiment requests only from
 its own page. It runs one experiment at a time. Stop it with Ctrl-C. The login

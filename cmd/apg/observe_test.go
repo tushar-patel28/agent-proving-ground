@@ -64,8 +64,9 @@ func TestObservedProjectAndHookLifecycle(t *testing.T) {
 	}
 }
 
-func TestObservedPatchIsReadOnly(t *testing.T) {
+func TestObservedSessionChangesAreFrozenAndExcludePreexistingEdits(t *testing.T) {
 	project := t.TempDir()
+	dataDir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"config", "user.email", "apg@example.invalid"}, {"config", "user.name", "APG fixture"}} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = project
@@ -84,14 +85,53 @@ func TestObservedPatchIsReadOnly(t *testing.T) {
 			t.Fatalf("git %v: %v %s", args, err, b)
 		}
 	}
+	if err := os.WriteFile(path, []byte("preexisting\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "old-untracked.txt"), []byte("already here\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	hook := func(event string) {
+		t.Helper()
+		input, err := json.Marshal(map[string]string{"session_id": "snapshot-fixture", "cwd": project, "hook_event_name": event, "tool_name": "Edit"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := recordObserved(dataDir, project, strings.NewReader(string(input))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hook("SessionStart")
 	if err := os.WriteFile(path, []byte("after\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if patch := observedPatch(project); !strings.Contains(patch, "+after") || !strings.Contains(patch, "-before") {
-		t.Fatal(patch)
+	if err := os.WriteFile(filepath.Join(project, "new-untracked.txt"), []byte("new\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	hook("PostToolUse")
+	hook("SessionEnd")
+	s, err := readObserved(dataDir, observedID("snapshot-fixture"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.Ended || !strings.Contains(s.Patch, "-preexisting") || !strings.Contains(s.Patch, "+after") || strings.Contains(s.Patch, "-before") {
+		t.Fatalf("session diff: %s", s.Patch)
+	}
+	if !strings.Contains(strings.Join(s.Changes, "\n"), "new-untracked.txt") || strings.Contains(strings.Join(s.Changes, "\n"), "old-untracked.txt") {
+		t.Fatalf("changes: %v", s.Changes)
+	}
+	if len(s.Events[1].Changes) == 0 {
+		t.Fatal("missing tool checkpoint")
+	}
+	if err := os.WriteFile(path, []byte("later edit\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := readObserved(dataDir, s.ID, true)
+	if err != nil || again.Patch != s.Patch {
+		t.Fatal("ended session drifted with later workspace edits")
 	}
 	b, err := os.ReadFile(path)
-	if err != nil || string(b) != "after\n" {
+	if err != nil || string(b) != "later edit\n" {
 		t.Fatal("observer changed the project")
 	}
 }

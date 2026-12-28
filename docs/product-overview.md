@@ -23,10 +23,11 @@ limits, and validation evidence.
 
 APG can add project-local Claude Code hooks to a project you select in the
 dashboard. Those hooks record session boundaries and tool results to local
-storage. The dashboard displays the event timeline and the project's current
-tracked-file diff. It does not launch, isolate, interrupt, or grade the session.
-The diff can contain work by a person or another process and excludes untracked
-files. Observed sessions therefore have no APG verdict. See the
+storage. The dashboard displays the event timeline, changed-file checkpoints,
+and a frozen tracked-file diff between session start and end. It does not
+launch, isolate, interrupt, or grade the session. The diff can contain work by
+a person or another process; untracked file names are compared but their
+contents are not shown. Observed sessions therefore have no APG verdict. See the
 [web UI guide](web-ui.md#observe-a-project) for connection and data details.
 
 ## Evidence and data
