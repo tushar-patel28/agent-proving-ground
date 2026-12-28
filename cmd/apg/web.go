@@ -195,6 +195,20 @@ func (a *webApp) observed(w http.ResponseWriter) {
 	sendJSON(w, 200, sessions)
 }
 func (a *webApp) observedDetail(w http.ResponseWriter, id string) {
+	if strings.HasSuffix(id, "/evaluations") {
+		id = strings.TrimSuffix(id, "/evaluations")
+		if !observedIDArg.MatchString(id) {
+			webError(w, 400, "invalid observed session ID")
+			return
+		}
+		records, err := listEvaluationRecords(a.observedDir, id)
+		if err != nil {
+			webError(w, 500, "cannot read observed evaluations")
+			return
+		}
+		sendJSON(w, 200, records)
+		return
+	}
 	s, err := readObserved(a.observedDir, id, true)
 	if err != nil {
 		webError(w, 404, "observed session not found")
@@ -355,6 +369,15 @@ func (a *webApp) runDetail(w http.ResponseWriter, tail string) {
 		}
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		_, _ = w.Write(b)
+		return
+	}
+	if len(parts) == 2 && parts[1] == "evaluations" {
+		records, err := listEvaluationRecords(a.outDir, id)
+		if err != nil {
+			webError(w, 500, "cannot read evaluations")
+			return
+		}
+		sendJSON(w, 200, records)
 		return
 	}
 	if len(parts) == 2 && parts[1] == "patch" {

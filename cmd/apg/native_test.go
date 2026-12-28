@@ -256,6 +256,24 @@ p=Path('/workspace/calc/ops.py');p.write_text(p.read_text().replace('a // b','a 
 			if _, err := trace.Write(o.tracesDir, tr); err != nil {
 				t.Fatal(err)
 			}
+			if scenario == "fixed" {
+				before, err := listEvaluationRecords(o.outDir, tr.RunID)
+				if err != nil || len(before) != 1 || !before[0].Original || before[0].Verdict != trace.VerdictPass {
+					t.Fatalf("original evaluation: %+v %v", before, err)
+				}
+				newCheck := filepath.Join(t.TempDir(), "check.sh")
+				if err := os.WriteFile(newCheck, []byte("exit 1\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				later, err := recheckRun(ctx, tr.RunID, filepath.Join("..", "..", "tasks"), o.tracesDir, o.outDir, newCheck)
+				if err != nil || later.Verdict != trace.VerdictFail || later.EvaluatorVersion == before[0].EvaluatorVersion {
+					t.Fatalf("recheck: %+v %v", later, err)
+				}
+				after, err := listEvaluationRecords(o.outDir, tr.RunID)
+				if err != nil || len(after) != 2 || after[0].Verdict != trace.VerdictPass {
+					t.Fatalf("historical evaluation changed: %+v %v", after, err)
+				}
+			}
 			b, err := os.ReadFile(filepath.Join(tk.Repo, "calc", "ops.py"))
 			if err != nil || string(b) != string(original) {
 				t.Fatal("source repository changed")
