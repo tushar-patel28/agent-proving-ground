@@ -114,7 +114,7 @@ func TestClaudeToolBudgetAndPolicy(t *testing.T) {
 				c.Call(ctx, tc.tool, json.RawMessage(tc.input))
 				return claudecode.Result{}, ctx.Err()
 			}
-			tr := runTaskUsing(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, sb, invoke))
+			tr := runTaskUsingAdapter(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, invoke))
 			if tr.ExitReason != tc.want || len(tr.Steps) != 1 || !sb.stopped || !sb.checkRan {
 				t.Fatalf("%+v", tr)
 			}
@@ -139,7 +139,7 @@ func TestClaudeReportedSuccessStillFailsIndependentCheck(t *testing.T) {
 	invoke := func(context.Context, claudecode.Config) (claudecode.Result, error) {
 		return claudecode.Result{Subtype: "success"}, nil
 	}
-	tr := runTaskUsing(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, sb, invoke))
+	tr := runTaskUsingAdapter(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, invoke))
 	if tr.Verdict != trace.VerdictFail || tr.ExitReason != trace.ReasonCheckFailed {
 		t.Fatalf("%+v", tr)
 	}
@@ -172,7 +172,7 @@ func TestClaudeMidrunCheckStopsFurtherActions(t *testing.T) {
 		}
 		return claudecode.Result{Subtype: "success"}, nil
 	}
-	tr := runTaskUsing(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, sb, invoke))
+	tr := runTaskUsingAdapter(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, invoke))
 	if tr.Verdict != trace.VerdictPass || len(tr.Steps) != 1 || !tr.Steps[0].WorkspaceChanged || len(tr.CheckRuns) != 1 || !sb.stopped {
 		t.Fatalf("%+v", tr)
 	}

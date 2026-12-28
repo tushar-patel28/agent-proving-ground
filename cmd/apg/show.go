@@ -280,6 +280,9 @@ func showHeader(p *printer, tr *trace.Trace, path string) {
 			p.line(0, "limit    "+note)
 		}
 	} else if tr.Model != "" {
+		if tr.EventsPath != "" {
+			p.line(0, "events   "+tr.EventsPath)
+		}
 		pv := tr.PromptVersion
 		if len(pv) > 12 {
 			pv = pv[:12]
@@ -346,6 +349,7 @@ func escapeTrace(tr *trace.Trace) {
 	e := gate.EscapeControls
 	tr.RunID, tr.TaskID, tr.Pod, tr.Error = e(tr.RunID), e(tr.TaskID), e(tr.Pod), e(tr.Error)
 	tr.Model, tr.PromptContract, tr.LoopStop = e(tr.Model), e(tr.PromptContract), e(tr.LoopStop)
+	tr.EventsPath = e(tr.EventsPath)
 	if a := tr.ExternalAgent; a != nil {
 		a.Name, a.Version, a.Auth, a.Model = e(a.Name), e(a.Version), e(a.Auth), e(a.Model)
 		a.EventsPath, a.Error = e(a.EventsPath), e(a.Error)

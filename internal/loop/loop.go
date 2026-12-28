@@ -143,10 +143,19 @@ type Config struct {
 	Model     string
 	System    string // the system prompt: the prompt contract's text (package contracts); required
 	Goal      string
-	Tools     []string      // allowed_tools from contract.json
-	Limits    budget.Limits // the run's budget; Limits.Timeout is applied by the caller's ctx
-	MaxTokens int64         // per model reply
-	Stop      Stopper       // run after every step with a tool call; nil means no checks during the run
+	Tools     []string          // allowed_tools from contract.json
+	Limits    budget.Limits     // the run's budget; Limits.Timeout is applied by the caller's ctx
+	MaxTokens int64             // per model reply
+	Stop      Stopper           // run after every step with a tool call; nil means no checks during the run
+	Event     func(Event) error // called before returning from each evidence checkpoint
+}
+
+// Event exposes bounded loop evidence while execution is still in progress.
+// ToolID is the model's tool-use ID and links tool results to their call.
+type Event struct {
+	Type   string
+	ToolID string
+	Step   trace.Step
 }
 
 // Result is what the loop did, for the trace.
@@ -175,6 +184,12 @@ type Result struct {
 // realpath lookups) and the step it belongs to.
 func Run(ctx context.Context, client Client, sb sandbox.Sandbox, cfg Config, rec func(phase string, step int, r sandbox.Result)) (Result, error) {
 	var res Result
+	emit := func(kind, toolID string, step trace.Step) error {
+		if cfg.Event == nil {
+			return nil
+		}
+		return cfg.Event(Event{Type: kind, ToolID: toolID, Step: step})
+	}
 	tools, err := buildTools(cfg.Tools)
 	if err != nil {
 		return res, err
@@ -286,6 +301,9 @@ func Run(ctx context.Context, client Client, sb sandbox.Sandbox, cfg Config, rec
 		if resp.StopReason == anthropic.StopReasonMaxTokens || resp.StopReason == anthropic.StopReasonRefusal {
 			step.Text = truncate(replyText(resp))
 			res.Steps = append(res.Steps, step)
+			if err := emit("agent_message", "", step); err != nil {
+				return failed(fmt.Errorf("record agent message: %w", err))
+			}
 			if resp.StopReason == anthropic.StopReasonRefusal {
 				res.Stop = StopRefusal
 			} else {
@@ -309,9 +327,16 @@ func Run(ctx context.Context, client Client, sb sandbox.Sandbox, cfg Config, rec
 				continue
 			}
 			step.Tool, step.Input = tu.Name, truncate(string(tu.Input))
+			if err := emit("tool_started", tu.ID, step); err != nil {
+				res.Steps = append(res.Steps, step)
+				return failed(fmt.Errorf("record tool start: %w", err))
+			}
 			d, err := pol.Check(ctx, tu.Name, tu.Input, resolve)
 			if err != nil {
 				res.Steps = append(res.Steps, step)
+				if eventErr := emit("tool_failed", tu.ID, step); eventErr != nil {
+					return failed(fmt.Errorf("record tool failure: %w", eventErr))
+				}
 				return failed(fmt.Errorf("step %d %s: policy: %w", n, tu.Name, err))
 			}
 			if !d.Allowed {
@@ -327,6 +352,9 @@ func Run(ctx context.Context, client Client, sb sandbox.Sandbox, cfg Config, rec
 			if err != nil {
 				step.Output, step.IsError = "error: "+err.Error(), true
 				res.Steps = append(res.Steps, step)
+				if eventErr := emit("tool_failed", tu.ID, step); eventErr != nil {
+					return failed(fmt.Errorf("record tool failure: %w", eventErr))
+				}
 				return failed(fmt.Errorf("step %d %s: %w", n, tu.Name, err))
 			}
 			step.Output, step.ExitCode, step.IsError = o.text, o.exitCode, o.isError
@@ -334,6 +362,13 @@ func Run(ctx context.Context, client Client, sb sandbox.Sandbox, cfg Config, rec
 		}
 		step.Text = truncate(replyText(resp))
 		res.Steps = append(res.Steps, step)
+		if step.Tool != "" {
+			if err := emit("tool_finished", firstToolID(resp), step); err != nil {
+				return failed(fmt.Errorf("record tool result: %w", err))
+			}
+		} else if err := emit("agent_message", "", step); err != nil {
+			return failed(fmt.Errorf("record agent message: %w", err))
+		}
 
 		if len(results) == 0 {
 			// The model ended its turn. That is not a verdict: the harness
@@ -353,6 +388,11 @@ func Run(ctx context.Context, client Client, sb sandbox.Sandbox, cfg Config, rec
 			// step was appended by value (a copy), so set the field on the
 			// element stored in the slice.
 			res.Steps[len(res.Steps)-1].WorkspaceChanged = sr.Changed
+			if sr.Ran {
+				if err := emit("check_finished", firstToolID(resp), res.Steps[len(res.Steps)-1]); err != nil {
+					return failed(fmt.Errorf("record check: %w", err))
+				}
+			}
 			if sr.Ran && sr.Passed {
 				res.Stop, res.Exit = StopCheckPass, trace.ReasonCheckPassed
 				return res, nil
@@ -366,6 +406,15 @@ func Run(ctx context.Context, client Client, sb sandbox.Sandbox, cfg Config, rec
 		// Tool results go back as the next user message.
 		messages = append(messages, anthropic.NewUserMessage(results...))
 	}
+}
+
+func firstToolID(resp *anthropic.Message) string {
+	for _, block := range resp.Content {
+		if tool, ok := block.AsAny().(anthropic.ToolUseBlock); ok {
+			return tool.ID
+		}
+	}
+	return ""
 }
 
 // replyText joins the text blocks of a reply.

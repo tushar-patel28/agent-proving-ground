@@ -101,7 +101,8 @@ type Trace struct {
 	// whose output was cut head-only at 8,192 bytes.
 	Truncation *Truncation `json:"truncation,omitempty"`
 
-	Gate *Gate `json:"gate,omitempty"` // the human gate (T2.4); nil when no gate ran
+	Gate       *Gate  `json:"gate,omitempty"`        // the human gate (T2.4); nil when no gate ran
+	EventsPath string `json:"events_path,omitempty"` // incremental run journal, when enabled
 
 	ExternalAgent *ExternalAgent `json:"external_agent,omitempty"`
 }

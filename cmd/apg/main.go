@@ -138,9 +138,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	g := &gate.Config{In: os.Stdin, Out: stderr, Interactive: isTerminal(os.Stdin), OutDir: opts.outDir}
 	var tr *trace.Trace
 	if opts.agent == "claude-code" {
-		tr = runTaskUsing(ctx, sb, sb.PodName(), tk, g, claudeRunner(opts, tk, sb))
+		tr = runTaskUsingAdapter(ctx, sb, sb.PodName(), tk, g, claudeRunner(opts, tk))
 	} else {
-		tr = runTaskWith(ctx, sb, sb.PodName(), tk, opts.contract, client, g)
+		tr = runTaskWithJournal(ctx, sb, sb.PodName(), tk, opts.contract, client, g, opts.tracesDir)
 	}
 
 	path, err := trace.Write(opts.tracesDir, tr)
@@ -407,20 +407,29 @@ func runTask(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, clien
 // runTaskWith is runTask with the prompt contract c, whose system prompt
 // the agent gets. apg run and apg eval call it with --contract.
 func runTaskWith(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, c contracts.Contract, client loop.Client, g *gate.Config) *trace.Trace {
-	var runner agentRunner
-	if client != nil {
-		runner = func(ctx context.Context, checker *stop.Checker, rec func(string, ...sandbox.Result), tr *trace.Trace) (trace.ExitReason, error) {
-			return runAgent(ctx, sb, tk, c, client, checker, rec, tr)
-		}
-	}
-	return runTaskUsing(ctx, sb, pod, tk, g, runner)
+	return runTaskWithJournal(ctx, sb, pod, tk, c, client, g, "")
 }
 
-// agentRunner separates an agent's implementation from setup, verification,
-// review and cleanup. Both runners share that surrounding lifecycle.
+func runTaskWithJournal(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, c contracts.Contract, client loop.Client, g *gate.Config, tracesDir string) *trace.Trace {
+	var adapter agentAdapter
+	if client != nil {
+		adapter = builtinAdapter{contract: c, client: client, tracesDir: tracesDir}
+	}
+	return runTaskUsingAdapter(ctx, sb, pod, tk, g, adapter)
+}
+
+// agentRunner remains for tests that inject a phase function. Product paths
+// use agentAdapter to declare capabilities and receive a durable event sink.
 type agentRunner func(context.Context, *stop.Checker, func(string, ...sandbox.Result), *trace.Trace) (trace.ExitReason, error)
 
 func runTaskUsing(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, g *gate.Config, runner agentRunner) *trace.Trace {
+	if runner == nil {
+		return runTaskUsingAdapter(ctx, sb, pod, tk, g, nil)
+	}
+	return runTaskUsingAdapter(ctx, sb, pod, tk, g, agentFuncAdapter{run: runner})
+}
+
+func runTaskUsingAdapter(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, g *gate.Config, adapter agentAdapter) *trace.Trace {
 	start := time.Now().UTC()
 	tr := &trace.Trace{
 		SchemaVersion: trace.SchemaVersion,
@@ -428,6 +437,21 @@ func runTaskUsing(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, 
 		TaskID:        tk.ID,
 		Pod:           pod,
 		StartedAt:     start,
+	}
+	var events *eventJournal
+	var journalErr error
+	if adapter != nil && adapter.JournalDir() != "" {
+		if journalErr = os.MkdirAll(adapter.JournalDir(), 0755); journalErr == nil {
+			path := filepath.Join(adapter.JournalDir(), tr.RunID+".events.jsonl")
+			var f *os.File
+			f, journalErr = os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, 0600)
+			if journalErr == nil {
+				defer f.Close()
+				tr.EventsPath = path
+				events = &eventJournal{f: f, streamID: tr.RunID, source: "controlled:" + adapter.Configuration().Name + ":" + adapter.Configuration().Mode}
+				journalErr = events.write("run_started", map[string]any{"run_id": tr.RunID, "task": tk.ID, "configuration": adapter.Configuration(), "capabilities": adapter.Capabilities()})
+			}
+		}
 	}
 	// rec is a closure that appends to tr.Commands. "rs ...sandbox.Result"
 	// makes it variadic: it takes any number of Results.
@@ -449,6 +473,9 @@ func runTaskUsing(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, 
 		// it returns, before Stop below.
 		setupCtx, cancel := context.WithTimeout(ctx, setupTimeout)
 		defer cancel()
+		if journalErr != nil {
+			return 0, fmt.Errorf("event journal: %w", journalErr)
+		}
 		if err := setup(setupCtx, sb, tk, rec); err != nil {
 			return 0, err
 		}
@@ -456,9 +483,13 @@ func runTaskUsing(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, 
 			return 0, fmt.Errorf("setup: %w", err)
 		}
 
-		if runner != nil {
+		if adapter != nil {
 			var err error
-			loopExit, err = runner(ctx, checker, rec, tr)
+			var sink agentEventSink
+			if events != nil {
+				sink = events
+			}
+			loopExit, err = adapter.Execute(ctx, agentEnvironment{Sandbox: sb, Task: tk, Checker: checker, Record: rec, Trace: tr, Events: sink})
 			if err != nil {
 				return 0, fmt.Errorf("agent: %w", err)
 			}
@@ -472,7 +503,11 @@ func runTaskUsing(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, 
 		// from ctx, not the agent's (which may have timed out).
 		checkCtx, cancel := context.WithTimeout(ctx, checkTimeout)
 		defer cancel()
-		return checker.Run(checkCtx, trace.TriggerFinal, 0)
+		code, err := checker.Run(checkCtx, trace.TriggerFinal, 0)
+		if err == nil && events != nil && len(checker.Runs) > 0 {
+			err = events.write("check_finished", checker.Runs[len(checker.Runs)-1])
+		}
+		return code, err
 	}()
 	tr.CheckRuns = checker.Runs
 
@@ -518,14 +553,23 @@ func runTaskUsing(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, 
 		fmt.Fprintf(os.Stderr, "apg run: warning: stop %s: %v\n", pod, stopErr)
 	}
 	tr.EndedAt = time.Now().UTC()
+	if events != nil {
+		if eventErr := events.write("run_finished", map[string]any{"verdict": tr.Verdict, "exit_reason": tr.ExitReason, "error": tr.Error, "artifacts": adapter.Artifacts(tr)}); eventErr != nil {
+			if tr.Error != "" {
+				tr.Error += "; event journal completion failed: " + eventErr.Error()
+			} else {
+				tr.Error = "event journal completion failed: " + eventErr.Error()
+				tr.ExitReason, tr.Verdict, tr.Check = trace.ReasonError, trace.VerdictFail, trace.Check{}
+			}
+		}
+	}
 	return tr
 }
 
-// runAgent runs the agent loop with prompt contract c's system prompt,
-// under the task contract's timeout, and fills in the agent fields of tr. It returns what stopped the loop early (a limit,
-// or check_passed from a mid-run check; "" if the model ended its turn) or
-// a harness error.
-func runAgent(ctx context.Context, sb sandbox.Sandbox, tk task, c contracts.Contract, client loop.Client, checker *stop.Checker, rec func(string, ...sandbox.Result), tr *trace.Trace) (trace.ExitReason, error) {
+// Execute runs the original APG loop through the shared agent-phase contract.
+// The agent still gets the same prompt, tools, policy, and limits.
+func (a builtinAdapter) Execute(ctx context.Context, env agentEnvironment) (trace.ExitReason, error) {
+	sb, tk, c, client, checker, tr := env.Sandbox, env.Task, a.contract, a.client, env.Checker, env.Trace
 	cfg := loop.Config{
 		Model:     model,
 		System:    c.System,
@@ -534,6 +578,27 @@ func runAgent(ctx context.Context, sb sandbox.Sandbox, tk task, c contracts.Cont
 		Limits:    tk.Limits,
 		MaxTokens: maxReplyTokens,
 		Stop:      checker,
+	}
+	if env.Events != nil {
+		cfg.Event = func(e loop.Event) error {
+			toolID := ""
+			if e.ToolID != "" {
+				toolID = tr.RunID + "-" + e.ToolID
+			}
+			switch e.Type {
+			case "tool_started":
+				return env.Events.writeRelated(e.Type, e.Step, toolID, "")
+			case "tool_finished", "tool_failed":
+				return env.Events.writeRelated(e.Type, e.Step, "", toolID)
+			case "check_finished":
+				if len(checker.Runs) > 0 {
+					return env.Events.writeRelated(e.Type, checker.Runs[len(checker.Runs)-1], "", toolID)
+				}
+				return nil
+			default:
+				return env.Events.write(e.Type, e.Step)
+			}
+		}
 	}
 	// The wall-clock budget: agentCtx is done when Timeout passes (or when
 	// ctx is cancelled). cancel frees its timer if the loop ends early.
@@ -572,6 +637,11 @@ func runAgent(ctx context.Context, sb sandbox.Sandbox, tk task, c contracts.Cont
 			PolicyViolations: res.Used.PolicyViolations,
 			CountTokensCalls: res.CountTokensCalls,
 		},
+	}
+	if env.Events != nil {
+		if writeErr := env.Events.write("agent_finished", map[string]any{"stop": res.Stop, "exit_reason": res.Exit, "error": errorText(err), "steps": len(res.Steps)}); writeErr != nil {
+			return "", writeErr
+		}
 	}
 	return res.Exit, err
 }

@@ -332,7 +332,7 @@ run:
 			if err != nil {
 				return fail("sandbox: %v", err)
 			}
-			tr := runTaskWith(ctx, sb, pod, p.tk, contract, env.client, gateCfg)
+			tr := runTaskWithJournal(ctx, sb, pod, p.tk, contract, env.client, gateCfg, o.tracesDir)
 			path, err := trace.Write(o.tracesDir, tr)
 			if err != nil {
 				fmt.Fprintf(env.stderr, "apg eval: write trace: %v\n", err)
