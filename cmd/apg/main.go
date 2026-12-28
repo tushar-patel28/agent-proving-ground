@@ -94,8 +94,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "compare" {
 		return compareMain(args[1:], stdout, stderr) // read-only: no sandbox, no model client
 	}
+	if len(args) > 0 && args[0] == "recheck" {
+		return recheckMain(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "evaluate-observed" {
+		return evaluateObservedMain(args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "run" {
-		fmt.Fprintf(stderr, "%s\n%s\n%s\n%s\n%s\n", usage, evalUsage, showUsage, compareUsage, webUsage)
+		fmt.Fprintf(stderr, "%s\n%s\n%s\n%s\n%s\n%s\n%s\n", usage, evalUsage, showUsage, compareUsage, recheckUsage, observedEvalUsage, webUsage)
 		return exitError
 	}
 	opts, err := parseRunArgs(args[1:])

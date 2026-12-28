@@ -67,6 +67,11 @@ func captureWorkspace(project, dir, kind string, copyTracked bool) (observedSnap
 			if name == "" || len(s.Files) >= snapshotMaxFiles {
 				continue
 			}
+			// Project-local Claude settings configure the collector itself. They
+			// are excluded by design and are not part of an evaluated task tree.
+			if name == ".claude" || strings.HasPrefix(name, ".claude"+string(os.PathSeparator)) {
+				continue
+			}
 			if !safeObservedPath(name) {
 				s.Complete = false
 				continue

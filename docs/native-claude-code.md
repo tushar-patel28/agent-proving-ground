@@ -9,7 +9,7 @@ The native runner enters through APG's common run-level adapter contract. It
 declares its capabilities and journals configuration before image preflight,
 while retaining the frozen export and separate evaluator described below.
 
-## Setup and university login
+## Setup and Claude Code login
 
 Docker Desktop must be running. Build the images and APG:
 
@@ -22,7 +22,7 @@ go build -o bin/apg ./cmd/apg
 ```
 
 The login command opens an interactive Claude Code sign-in inside a container.
-Use your university Claude account in the browser. If the browser cannot reach
+Use your own Claude account in the browser. If the browser cannot reach
 the container's localhost callback, use the URL and code-entry instructions
 printed by Claude Code. Enter any authentication code in that terminal, not in
 chat or a repository file.
@@ -73,6 +73,7 @@ login credentials nor API environment variables are supplied to the evaluator.
 6. Start a **different evaluator container** with its own workspace and no network,
    login volume, agent home, processes, or modified system packages. Copy the
    snapshot into it and run the task's original APG checker supplied by the harness.
+   Keep the frozen snapshot and an exact copy of the checker for later evaluation.
 7. Review the diff captured before evaluation. Non-interactive runs save a pending
    patch. APG never applies it automatically. Remove run containers, workspace
    volumes, proxy, and internal network; retain only evidence and the login volume.
@@ -114,19 +115,43 @@ more rigorous evaluator protocols remain future work.
 - `traces/<run-id>.events.jsonl`: incremental selected CLI metadata, native tool
   calls/results with correlation IDs, evaluation completion, and cleanup outcome.
 - `out/<run-id>/pending.patch` or `approved.patch`: existing review workflow.
+- `out/<run-id>/snapshot/`: frozen output for future checks (up to 128 MiB).
+- `out/<run-id>/evaluation-manifest.json`: task, task-set, and output fingerprints.
+- `out/<run-id>/evaluations/`: separate immutable findings and exact checker bytes.
 
 Thinking blocks and raw initialization payloads are omitted. Known API-key values
 and common Anthropic token formats are redacted from recorded native tool text;
 this is not a general secret-detection guarantee. Task content may appear in
-traces and patches. Native telemetry is agent-reported, not a complete OS audit.
-Snapshots are temporary and removed after evaluation; the retained patch is the
-output artifact. `apg eval` and `apg compare` remain builtin-runner commands.
+traces, patches, and retained snapshots. Native telemetry is agent-reported,
+not a complete OS audit. Review and delete retained outputs according to your
+own data needs. `apg eval` and `apg compare` remain builtin-runner commands.
+
+## Recheck a saved output
+
+`./bin/apg recheck <run-id>` uses the saved snapshot and the current task
+checker. Use `--check path/to/new-check.sh` to try a different checker. APG
+starts a fresh, network-disabled evaluator container and saves a new finding;
+the original trace and finding remain unchanged. The task contract and baseline
+repository must still match the recorded task version. The checker and evaluator
+image receive their own version fingerprints, so changed checks are visible in
+comparisons. The dashboard lists all findings under **Evaluation**.
+
+Runs made before snapshot retention do not have the frozen output needed for a
+recheck. A patch alone may omit files and cannot stand in for that snapshot.
 
 ## Validation status
 
+For the v1.2 release, the full Go suite ran against Docker. The native lifecycle
+fixtures passed for a repair, test tampering, and timeout; the observed
+evaluation fixture also passed. A real dashboard-started Claude Code 2.1.347
+run on task 001 passed with two recorded native tool calls, a saved patch, and a
+versioned independent finding. Rechecking that frozen output added a second
+PASS finding without changing the original trace; both survived a dashboard
+restart.
+
 Real Docker fixture tests exercised the complete native lifecycle without model
 calls: a correct repair passed, test tampering failed, a timeout still ran final
-evaluation, source files stayed unchanged, and temporary resources were removed.
+evaluation, source files stayed unchanged, and run containers were removed.
 Boundary tests exercised model-domain connectivity, denied unrelated/proxy-private
 destinations, blocked direct egress, and a credential-free network-disabled evaluator.
 These are fixtures, not claims of a successful native Claude Code model run.

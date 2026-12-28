@@ -1,6 +1,6 @@
 # Agent Proving Ground
 
-APG is a local workbench for studying coding agents. It currently supports two
+APG v1.2 is a local workbench for studying coding agents. It supports two
 ways to work with Claude Code:
 
 | Mode | What APG does | What the result means |
@@ -10,18 +10,40 @@ ways to work with Claude Code:
 
 ## Start here
 
-Build and open the local dashboard from this repository:
+APG v1 runs on your computer. Install Go 1.27.3 or newer and Docker Desktop.
+Build the application and its three container images from this repository:
 
 ```sh
 go build -o bin/apg ./cmd/apg
+docker build -t apg-sandbox:dev sandbox/
+docker build -t apg-claude-native:dev sandbox/claude-native/
+docker build -t apg-egress:dev sandbox/egress/
+./bin/apg claude-login
 ./bin/apg web
 ```
 
-Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). To observe a project,
-enter its local path under **Observe a project**, connect it, and start a new
-Claude Code session there. To run a controlled experiment, first complete the
-[Docker image and university-login setup](docs/native-claude-code.md#setup-and-university-login).
-The [web UI guide](docs/web-ui.md) explains both flows.
+`claude-login` signs in to Claude Code inside APG's dedicated container. Use
+your own Claude account; the login is not shared with other users. Open
+[http://127.0.0.1:8765/](http://127.0.0.1:8765/), choose a task, and start an
+experiment. The page shows tool activity, changed files, and the independent
+check result. To observe a Claude Code session you launch yourself, enter the
+project path under **Observe a project** and connect it. Observation alone does
+not require Docker or the APG container login.
+
+The [native runner guide](docs/native-claude-code.md#setup-and-claude-code-login)
+explains sign-in, isolation, and the API-key option. The [web UI guide](docs/web-ui.md)
+explains both workflows. To check a saved output with a newer checker, use
+`./bin/apg recheck <run-id> --check path/to/check.sh`; earlier findings remain
+intact. APG v1 has been developed on macOS with Apple silicon. Other platforms
+have not been validated for the full native container workflow.
+
+The v1.2 release was checked with the full Go test suite against Docker. A real
+Claude Code run started through the dashboard passed task 001, saved two native
+tool calls and a reviewable patch, and passed an independent recheck of its
+frozen output. Its job and both evaluation findings remained available after a
+dashboard restart. The checks are task-specific; a PASS is not a general code
+quality score. This release is local and single-user. The [roadmap](GOALS.md)
+keeps remote execution and hosted access as future work.
 
 Current product documentation: [overview and boundaries](docs/product-overview.md),
 [goals and next milestones](GOALS.md),

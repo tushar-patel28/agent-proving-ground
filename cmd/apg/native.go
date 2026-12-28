@@ -16,7 +16,6 @@ import (
 	"github.com/tushar-patel28/agent-proving-ground/internal/claudecode"
 	"github.com/tushar-patel28/agent-proving-ground/internal/gate"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
-	"github.com/tushar-patel28/agent-proving-ground/internal/stop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
@@ -253,13 +252,33 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 	if err != nil {
 		return fail(err)
 	}
-	snapshot, err := os.MkdirTemp("", "apg-native-snapshot-*")
+	runDir := filepath.Join(o.outDir, id)
+	if err = os.MkdirAll(runDir, 0o700); err != nil {
+		return fail(err)
+	}
+	snapshotTmp, err := os.MkdirTemp(runDir, ".snapshot-*")
 	if err != nil {
 		return fail(err)
 	}
-	defer os.RemoveAll(snapshot)
-	if err = agent.Snapshot(finishCtx, snapshot); err != nil {
+	defer os.RemoveAll(snapshotTmp)
+	if err = agent.Snapshot(finishCtx, snapshotTmp); err != nil {
 		return fail(fmt.Errorf("snapshot: %w", err))
+	}
+	snapshot := filepath.Join(runDir, "snapshot")
+	if _, err = os.Lstat(snapshot); err == nil {
+		return fail(errors.New("snapshot destination already exists"))
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fail(err)
+	}
+	if err = os.Rename(snapshotTmp, snapshot); err != nil {
+		return fail(err)
+	}
+	manifest, err := newEvaluationManifest(tk, filepath.Dir(tk.Dir), snapshot, id)
+	if err != nil {
+		return fail(err)
+	}
+	if err = writeExclusiveJSON(filepath.Join(runDir, "evaluation-manifest.json"), manifest); err != nil {
+		return fail(err)
 	}
 	r, err = agent.Stop(finishCtx)
 	record(trace.PhaseStop, r)
@@ -271,29 +290,32 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 	if err != nil {
 		return fail(err)
 	}
-	rs, err = evaluator.Start(finishCtx)
-	record(trace.PhaseStart, rs...)
+	checkBytes, err := os.ReadFile(tk.Check)
 	if err != nil {
 		return fail(err)
 	}
-	r, err = evaluator.CopyIn(finishCtx, snapshot+string(filepath.Separator)+".", "/workspace")
-	record(trace.PhaseSetup, r)
+	checkFile, err := os.CreateTemp(runDir, ".original-check-*.sh")
 	if err != nil {
 		return fail(err)
 	}
-	checker := stop.New(evaluator, tk.Check, record)
-	if err = checker.Baseline(finishCtx); err != nil {
+	defer os.Remove(checkFile.Name())
+	if _, err = checkFile.Write(checkBytes); err != nil {
+		checkFile.Close()
 		return fail(err)
 	}
-	code, err := checker.Run(finishCtx, trace.TriggerFinal, 0)
-	tr.CheckRuns = checker.Runs
-	if err != nil {
-		return fail(fmt.Errorf("separate evaluator: %w", err))
+	if err = checkFile.Close(); err != nil {
+		return fail(err)
 	}
-	tr.Check = trace.Check{Ran: true, ExitCode: &code}
+	outcome, err := evaluateSnapshot(finishCtx, evaluator, snapshot, checkFile.Name(), record)
+	tr.CheckRuns = outcome.Runs
+	if err != nil {
+		return fail(err)
+	}
+	tr.Check = outcome.Check
+	code := *outcome.Check.ExitCode
 	tr.ExitReason = trace.ReasonCheckFailed
-	if code == 0 {
-		tr.Verdict = trace.VerdictPass
+	tr.Verdict = outcome.Verdict
+	if outcome.Verdict == trace.VerdictPass {
 		tr.ExitReason = trace.ReasonCheckPassed
 	}
 	if timedOut {
@@ -305,7 +327,14 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 	}
 	// An agent error is recorded separately: evaluation is about the final files,
 	// and cannot be replaced by either a CLI success or a CLI failure claim.
-	if err = j.write("evaluation_finished", map[string]any{"container": evaluator.Name, "check": tr.Check, "verdict": tr.Verdict}); err != nil {
+	evalRecord, err := newEvaluationRecord(manifest, checkBytes, a.EvaluatorImage, true, tr.Check, tr.CheckRuns, tr.Verdict, nil)
+	if err != nil {
+		return fail(err)
+	}
+	if err = saveEvaluationRecord(o.outDir, evalRecord, checkBytes); err != nil {
+		return fail(err)
+	}
+	if err = j.write("evaluation_finished", map[string]any{"container": evaluator.Name, "check": tr.Check, "verdict": tr.Verdict, "evaluation_id": evalRecord.ID, "task_version": manifest.TaskVersion, "evaluator_version": evalRecord.EvaluatorVersion}); err != nil {
 		return fail(err)
 	}
 	if g != nil {
