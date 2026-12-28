@@ -46,7 +46,7 @@ To stop observing that project, remove the APG `observe-hook` handlers from
 `.claude/settings.local.json`. Previously recorded events remain in `observed/`
 until you remove them.
 
-An observed session is **not isolated or independently evaluated** by APG. At
+An observed session is **not isolated** by APG. At
 session start, APG captures a bounded baseline of Git-listed project files.
 After each tool result it records which files differ from that baseline. At
 session end it saves a second snapshot, so the Changes tab's tracked-file diff
@@ -56,6 +56,15 @@ or shown in the diff. `.claude/`, symlinks, and files beyond the capture limits
 are skipped. The limits are 2,000 files, 16 MiB total, and 2 MiB per file;
 incomplete captures are marked in the session. If the session-start hook did
 not run, APG cannot reconstruct the baseline.
+
+For an ended session with complete tracked-file copies, no untracked files, and
+a start snapshot identical to a task's baseline repository, you can run
+`./bin/apg evaluate-observed <session-id> <task-number>`. An optional `--check`
+selects another checker. APG evaluates the frozen end files in a separate
+container (requiring the APG evaluator Docker image) and shows the versioned
+finding under **Evaluation**. Ineligible
+sessions return a reason and receive no verdict. A check of observed files does
+not establish who made the changes or that the session was controlled by APG.
 
 The changes occurred within the observed session window; APG cannot establish
 which actor made them when people or other processes work concurrently. The

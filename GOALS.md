@@ -25,7 +25,7 @@ course packet are historical records, not a required development process.
 | Agent adapters | Built-in loop, constrained Claude Code, and native-tool Claude Code use one run-level contract for configuration, capabilities, cancellation, events, and artifacts. | Prove that the contract works for agents with less detailed evidence and for remote workers. |
 | Controlled runs | Native-tool Claude Code runs in a local container; APG freezes its workspace and evaluates it in a separate container. | Execution depends on the user's machine, Docker setup, and local login volume. |
 | Event evidence | Controlled runs and observed sessions write incremental records through a common durable JSONL event store, including event relationships. Jobs retain links to available evidence across restarts. | Storage and access are still local; remote workers and multiple users need shared storage and ownership checks. |
-| Evaluation | Native runs get a task-specific check against a frozen snapshot and a reviewable patch. | Task sets, evaluator versions, and findings need stable identities; observed work has no optional evaluation path. |
+| Evaluation | New native runs retain a frozen snapshot, task and task-set fingerprints, exact checker bytes, and immutable findings. Rechecks add a finding without changing the original trace. Eligible observed sessions can receive a separately labeled check of frozen files. | Older runs lack saved snapshots; task checks remain narrow, and a full Docker rerun of this change still needs local images. |
 | Monitoring | Project-local Claude Code hooks capture session events and workspace checkpoints from sessions launched outside APG. This path was exercised with a real host Claude Code session. | Collection and viewing are tied to the same computer; there is no secure upload to an account. |
 | Web experience | The local dashboard starts one native experiment at a time and shows runs, observed sessions, activity, changes, and evaluation. It persists jobs and recovers interrupted ones on restart. | There are no accounts, hosted access, or cross-run comparison in the UI. |
 
@@ -53,7 +53,7 @@ APG, with links to available events and artifacts and a truthful final or
 interrupted state. The local server holds one job-directory lock. This is the
 first foundation for moving the web app and workers onto different machines.
 
-### 2. Versioned, execution-independent evaluation
+### 2. Versioned, execution-independent evaluation — complete for retained outputs
 
 - Give task sets and evaluators immutable version identifiers. Record them with
   each result alongside the input snapshot and available evidence.
@@ -63,8 +63,11 @@ first foundation for moving the web app and workers onto different machines.
   without rewriting historical verdicts. Define when an observed session has
   enough evidence for a meaningful optional evaluation.
 
-**Done when:** the same frozen output can be evaluated again and both findings
-remain attributable to their exact task and evaluator versions.
+**Shipped:** the same frozen output can be evaluated again and both findings
+remain attributable to their exact task and evaluator versions. Observed work
+is eligible only with complete frozen files, no omitted untracked content, and
+a starting snapshot matching the chosen task baseline. Older runs have no
+retained output for retrospective rechecks.
 
 ### 3. Remote controlled experiments
 
@@ -122,8 +125,8 @@ without rewriting the runner or evidence model.
 
 ## Working priorities
 
-The next feature is **versioned, execution-independent evaluation**. After that,
-prove remote execution before opening a public hosted service.
+The next feature is **remote controlled experiments**. Prove that boundary
+before opening a public hosted service.
 The CLI remains available for automation while the web app grows. Update this
 section when a milestone finishes, rather than leaving every area perpetually
 marked “partial.”
