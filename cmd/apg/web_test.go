@@ -25,7 +25,10 @@ func webRequest(a *webApp, method, path, body string) *httptest.ResponseRecorder
 	return w
 }
 func TestWebRoutesAndExperiment(t *testing.T) {
-	a := newWebApp(filepath.Join("..", "..", "tasks"), t.TempDir(), t.TempDir())
+	a, err := newWebApp(filepath.Join("..", "..", "tasks"), t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if w := webRequest(a, "GET", "/", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Agent Proving Ground") {
 		t.Fatal(w.Code)
 	}
@@ -33,8 +36,10 @@ func TestWebRoutesAndExperiment(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	block := make(chan struct{})
+	started := make(chan struct{})
 	a.run = func(_ context.Context, o runOpts, tk task, _ *gate.Config) *trace.Trace {
 		o.webStarted("fixture-run")
+		close(started)
 		<-block
 		code := 0
 		now := time.Now().UTC()
@@ -48,6 +53,19 @@ func TestWebRoutesAndExperiment(t *testing.T) {
 	var job webJob
 	if err := json.Unmarshal(w.Body.Bytes(), &job); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("experiment did not start")
+	}
+	data, err := os.ReadFile(filepath.Join(a.tracesDir, "jobs", job.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var running webJob
+	if err := json.Unmarshal(data, &running); err != nil || running.State != jobRunning || running.RunID != "fixture-run" {
+		t.Fatalf("run identity was not saved while running: %+v, %v", running, err)
 	}
 	if webRequest(a, "POST", "/api/jobs", body).Code != 409 {
 		t.Fatal("allowed concurrent run")
@@ -72,9 +90,26 @@ func TestWebRoutesAndExperiment(t *testing.T) {
 	if w := webRequest(a, "GET", "/api/jobs/"+job.ID, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "complete") {
 		t.Fatal(w.Code)
 	}
+	restarted, err := newWebApp(a.tasksDir, a.tracesDir, a.outDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = webRequest(restarted, "GET", "/api/jobs/"+job.ID, "")
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &job); err != nil {
+		t.Fatal(err)
+	}
+	if job.State != jobComplete || job.RunID != "fixture-run" || !hasJobArtifact(job.Artifacts, "trace") {
+		t.Fatalf("restarted job: %+v", job)
+	}
 }
 func TestWebRejectsUnsafeRequests(t *testing.T) {
-	a := newWebApp(filepath.Join("..", "..", "tasks"), t.TempDir(), t.TempDir())
+	a, err := newWebApp(filepath.Join("..", "..", "tasks"), t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, body := range []string{`{"task":"../x"}`, `{"task":"001-fix-function","max_cost":99}`, `{"task":"001-fix-function","model":"bad model"}`, `{"task":"001-fix-function","extra":1}`} {
 		if w := webRequest(a, "POST", "/api/jobs", body); w.Code != 400 {
 			t.Fatal(body, w.Code)

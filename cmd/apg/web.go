@@ -26,17 +26,10 @@ import (
 
 const webUsage = "usage: apg web [--port 8765] [--tasks dir] [--traces dir] [--out dir] [--observed dir]"
 
-type webJob struct {
-	ID        string    `json:"id"`
-	Task      string    `json:"task"`
-	State     string    `json:"state"`
-	StartedAt time.Time `json:"started_at"`
-	RunID     string    `json:"run_id,omitempty"`
-	Error     string    `json:"error,omitempty"`
-}
 type webApp struct {
 	mu                          sync.Mutex
 	jobs                        map[string]*webJob
+	jobStore                    webJobStore
 	active                      bool
 	ctx                         context.Context
 	tasksDir, tracesDir, outDir string
@@ -44,8 +37,13 @@ type webApp struct {
 	run                         func(context.Context, runOpts, task, *gate.Config) *trace.Trace
 }
 
-func newWebApp(tasksDir, tracesDir, outDir string) *webApp {
-	return &webApp{jobs: map[string]*webJob{}, ctx: context.Background(), tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault, run: runNativeTask}
+func newWebApp(tasksDir, tracesDir, outDir string) (*webApp, error) {
+	store := webJobStore{dir: filepath.Join(tracesDir, "jobs")}
+	jobs, err := store.load(tracesDir, outDir)
+	if err != nil {
+		return nil, fmt.Errorf("load jobs: %w", err)
+	}
+	return &webApp{jobs: jobs, jobStore: store, ctx: context.Background(), tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault, run: runNativeTask}, nil
 }
 func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -288,11 +286,16 @@ func (a *webApp) start(w http.ResponseWriter, r *http.Request) {
 		webError(w, 500, "cannot create job")
 		return
 	}
-	j := &webJob{ID: hex.EncodeToString(b), Task: tk.ID, State: "running", StartedAt: time.Now().UTC()}
+	j := &webJob{ID: hex.EncodeToString(b), Task: tk.ID, State: jobRunning, StartedAt: time.Now().UTC(), Model: req.Model, MaxCostUSD: req.MaxCost}
 	a.mu.Lock()
 	if a.active {
 		a.mu.Unlock()
 		webError(w, 409, "an experiment is already running")
+		return
+	}
+	if err := a.jobStore.save(*j); err != nil {
+		a.mu.Unlock()
+		webError(w, 500, "cannot save experiment job")
 		return
 	}
 	a.active = true
@@ -300,21 +303,32 @@ func (a *webApp) start(w http.ResponseWriter, r *http.Request) {
 	a.mu.Unlock()
 	initial := *j
 	opts := runOpts{agent: "claude-code", claudeMode: "native", claudeAuth: "login", claudeModel: req.Model, claudeMaxCost: req.MaxCost, claudePermissions: "bypassPermissions", tasksDir: a.tasksDir, tracesDir: a.tracesDir, outDir: a.outDir}
-	opts.webStarted = func(id string) { a.mu.Lock(); j.RunID = id; a.mu.Unlock() }
+	jobCtx, cancel := context.WithCancel(a.ctx)
+	var persistErr error
+	opts.webStarted = func(id string) {
+		a.mu.Lock()
+		j.RunID = id
+		if err := a.jobStore.save(*j); err != nil {
+			persistErr = err
+			cancel()
+		}
+		a.mu.Unlock()
+	}
 	// The browser connection may close while the experiment continues. Server
 	// shutdown cancels all jobs through the parent context passed at startup.
 	go func() {
-		tr := a.run(a.ctx, opts, tk, &gate.Config{In: strings.NewReader(""), Out: io.Discard, Interactive: false, OutDir: a.outDir})
+		defer cancel()
+		tr := a.run(jobCtx, opts, tk, &gate.Config{In: strings.NewReader(""), Out: io.Discard, Interactive: false, OutDir: a.outDir})
 		_, writeErr := trace.Write(a.tracesDir, tr)
 		a.mu.Lock()
-		j.RunID = tr.RunID
-		j.State = "complete"
-		if tr.ExitReason == trace.ReasonError || writeErr != nil {
-			j.State = "error"
-			j.Error = tr.Error
-			if writeErr != nil {
-				j.Error = writeErr.Error()
-			}
+		finishWebJob(j, tr, writeErr, a.tracesDir, a.outDir)
+		if persistErr != nil {
+			j.State = jobError
+			j.Error = "job progress could not be saved: " + persistErr.Error()
+		}
+		if err := a.jobStore.save(*j); err != nil {
+			j.State = jobError
+			j.Error = "job result could not be saved: " + err.Error()
 		}
 		a.active = false
 		a.mu.Unlock()
@@ -388,6 +402,12 @@ func webMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, webUsage)
 		return exitError
 	}
+	jobLock, err := (webJobStore{dir: filepath.Join(*traces, "jobs")}).lock()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitError
+	}
+	defer jobLock.Close()
 	listener, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -396,7 +416,11 @@ func webMain(args []string, stdout, stderr io.Writer) int {
 	defer listener.Close()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	app := newWebApp(*tasks, *traces, *out)
+	app, err := newWebApp(*tasks, *traces, *out)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitError
+	}
 	app.observedDir = *observed
 	app.ctx = ctx
 	server := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second}
