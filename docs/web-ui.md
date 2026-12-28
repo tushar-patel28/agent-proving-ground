@@ -1,7 +1,7 @@
 # Local web UI
 
 The web UI runs on your computer and starts Claude Code native-container
-experiments using the existing university login. It shows live native tool
+experiments using your container Claude Code login. It shows live native tool
 activity, the exported patch, and the result from APG's separate evaluator.
 It can also observe Claude Code sessions you start in connected local projects.
 
@@ -14,7 +14,7 @@ go build -o bin/apg ./cmd/apg
 
 Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose a task and
 select **Start experiment**. You can leave the page open while the run finishes.
-Controlled experiments require the [native Claude Code setup](native-claude-code.md#setup-and-university-login)
+Controlled experiments require the [native Claude Code setup](native-claude-code.md#setup-and-claude-code-login)
 and Docker Desktop. Connecting a project for observation does not require
 those containers or the APG container login.
 Recent native runs already stored under `traces/` appear in the sidebar. The

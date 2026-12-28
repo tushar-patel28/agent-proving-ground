@@ -18,6 +18,20 @@ This is a living product roadmap. Update the current state and next milestone
 when capabilities ship or the product direction changes. `PLAN.md` and the
 course packet are historical records, not a required development process.
 
+## APG v1 release boundary
+
+APG v1.2 is the completed local, single-user product: controlled native-tool
+Claude Code experiments, external Claude Code observation, durable evidence,
+versioned independent checks, and a dashboard for inspecting results. The full
+Go suite passed with Docker, including native and observed evaluator containers.
+A real web-started Claude Code run passed task 001, produced a patch and tool
+timeline, and passed a second evaluation of the saved output. The job and both
+findings remained visible after restarting the dashboard.
+
+Remote workers, accounts, hosted access, and broader agent support below are
+future product directions. They are outside the v1 release and are not required
+to call this local project complete.
+
 ## Where APG stands now
 
 | Capability | Current state | Main gap |
@@ -25,7 +39,7 @@ course packet are historical records, not a required development process.
 | Agent adapters | Built-in loop, constrained Claude Code, and native-tool Claude Code use one run-level contract for configuration, capabilities, cancellation, events, and artifacts. | Prove that the contract works for agents with less detailed evidence and for remote workers. |
 | Controlled runs | Native-tool Claude Code runs in a local container; APG freezes its workspace and evaluates it in a separate container. | Execution depends on the user's machine, Docker setup, and local login volume. |
 | Event evidence | Controlled runs and observed sessions write incremental records through a common durable JSONL event store, including event relationships. Jobs retain links to available evidence across restarts. | Storage and access are still local; remote workers and multiple users need shared storage and ownership checks. |
-| Evaluation | New native runs retain a frozen snapshot, task and task-set fingerprints, exact checker bytes, and immutable findings. Rechecks add a finding without changing the original trace. Eligible observed sessions can receive a separately labeled check of frozen files. | Older runs lack saved snapshots; task checks remain narrow, and a full Docker rerun of this change still needs local images. |
+| Evaluation | New native runs retain a frozen snapshot, task and task-set fingerprints, exact checker bytes, and immutable findings. Rechecks add a finding without changing the original trace. Eligible observed sessions can receive a separately labeled check of frozen files. Native and observed evaluator fixtures passed in Docker; a real run and recheck passed. | Older runs lack saved snapshots; task checks remain narrow. |
 | Monitoring | Project-local Claude Code hooks capture session events and workspace checkpoints from sessions launched outside APG. This path was exercised with a real host Claude Code session. | Collection and viewing are tied to the same computer; there is no secure upload to an account. |
 | Web experience | The local dashboard starts one native experiment at a time and shows runs, observed sessions, activity, changes, and evaluation. It persists jobs and recovers interrupted ones on restart. | There are no accounts, hosted access, or cross-run comparison in the UI. |
 
@@ -53,7 +67,7 @@ APG, with links to available events and artifacts and a truthful final or
 interrupted state. The local server holds one job-directory lock. This is the
 first foundation for moving the web app and workers onto different machines.
 
-### 2. Versioned, execution-independent evaluation — implemented; live validation pending
+### 2. Versioned, execution-independent evaluation — complete for retained outputs
 
 - Give task sets and evaluators immutable version identifiers. Record them with
   each result alongside the input snapshot and available evidence.
@@ -125,10 +139,9 @@ without rewriting the runner or evidence model.
 
 ## Working priorities
 
-The next feature is **remote controlled experiments**. Prove that boundary
-before opening a public hosted service. First run the native and observed
-evaluation container fixtures when the Docker daemon and APG images are
-available; this environment could only run the non-container checks.
+The next optional product direction is **remote controlled experiments**. Prove
+that boundary before opening a public hosted service. APG v1 is complete at the
+local release boundary above; no remote milestone is needed to finish v1.
 The CLI remains available for automation while the web app grows. Update this
 section when a milestone finishes, rather than leaving every area perpetually
 marked “partial.”

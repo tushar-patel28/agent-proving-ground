@@ -9,7 +9,7 @@ The native runner enters through APG's common run-level adapter contract. It
 declares its capabilities and journals configuration before image preflight,
 while retaining the frozen export and separate evaluator described below.
 
-## Setup and university login
+## Setup and Claude Code login
 
 Docker Desktop must be running. Build the images and APG:
 
@@ -22,7 +22,7 @@ go build -o bin/apg ./cmd/apg
 ```
 
 The login command opens an interactive Claude Code sign-in inside a container.
-Use your university Claude account in the browser. If the browser cannot reach
+Use your own Claude account in the browser. If the browser cannot reach
 the container's localhost callback, use the URL and code-entry instructions
 printed by Claude Code. Enter any authentication code in that terminal, not in
 chat or a repository file.
@@ -140,6 +140,14 @@ Runs made before snapshot retention do not have the frozen output needed for a
 recheck. A patch alone may omit files and cannot stand in for that snapshot.
 
 ## Validation status
+
+For the v1.2 release, the full Go suite ran against Docker. The native lifecycle
+fixtures passed for a repair, test tampering, and timeout; the observed
+evaluation fixture also passed. A real dashboard-started Claude Code 2.1.347
+run on task 001 passed with two recorded native tool calls, a saved patch, and a
+versioned independent finding. Rechecking that frozen output added a second
+PASS finding without changing the original trace; both survived a dashboard
+restart.
 
 Real Docker fixture tests exercised the complete native lifecycle without model
 calls: a correct repair passed, test tampering failed, a timeout still ran final
