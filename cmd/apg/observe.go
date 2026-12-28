@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/tushar-patel28/agent-proving-ground/internal/eventstore"
 )
 
 const observedDefault = "observed"
@@ -35,6 +37,8 @@ type claudeHookInput struct {
 }
 
 type observedEvent struct {
+	ID         string    `json:"id,omitempty"`
+	ParentID   string    `json:"parent_id,omitempty"`
 	At         time.Time `json:"at"`
 	Event      string    `json:"event"`
 	Tool       string    `json:"tool,omitempty"`
@@ -187,14 +191,22 @@ func recordObserved(dataDir, project string, input io.Reader) error {
 			}
 		}
 	}
-	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	streamID := observedID(h.SessionID)
+	record, err := eventstore.New(streamID, "observed:claude-code-hook", h.Event, e)
 	if err != nil {
 		return err
 	}
-	encodeErr := json.NewEncoder(f).Encode(e)
+	if h.Event != "SessionStart" {
+		record.ParentID = latestStartEventID(dir)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "events.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	writeErr := eventstore.Append(f, record)
 	closeErr := f.Close()
-	if encodeErr != nil {
-		return encodeErr
+	if writeErr != nil {
+		return writeErr
 	}
 	return closeErr
 }
@@ -204,27 +216,14 @@ func readObserved(dataDir, id string, details bool) (observedSession, error) {
 		return observedSession{}, errors.New("invalid observed session ID")
 	}
 	dir := filepath.Join(dataDir, id)
-	entries, err := os.ReadDir(dir)
+	events, err := readObservedEvents(dir, id)
 	if err != nil {
 		return observedSession{}, err
 	}
 	var s observedSession
 	s.ID = id
 	var lastEvent string
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		f, err := os.Open(filepath.Join(dir, entry.Name()))
-		if err != nil {
-			continue
-		}
-		var e observedEvent
-		err = json.NewDecoder(io.LimitReader(f, 32<<10)).Decode(&e)
-		f.Close()
-		if err != nil || e.SessionID == "" || observedID(e.SessionID) != id {
-			continue
-		}
+	for _, e := range events {
 		if s.SessionID == "" || e.At.Before(s.StartedAt) {
 			s.SessionID, s.Project, s.StartedAt = e.SessionID, e.Project, e.At
 		}
@@ -268,6 +267,61 @@ func readObserved(dataDir, id string, details bool) (observedSession, error) {
 		}
 	}
 	return s, nil
+}
+
+// Older observed sessions used one JSON file per hook. Read both formats so
+// existing evidence remains visible after the journal migration.
+func readObservedEvents(dir, id string) ([]observedEvent, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var events []observedEvent
+	journal, err := eventstore.Read(filepath.Join(dir, "events.jsonl"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	for _, record := range journal {
+		if record.StreamID != id {
+			continue
+		}
+		var e observedEvent
+		if json.Unmarshal(record.Data, &e) == nil && e.SessionID != "" && observedID(e.SessionID) == id {
+			e.ID, e.ParentID = record.ID, record.ParentID
+			events = append(events, e)
+		}
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		f, err := os.Open(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			continue
+		}
+		var e observedEvent
+		err = json.NewDecoder(io.LimitReader(f, 32<<10)).Decode(&e)
+		f.Close()
+		if err == nil && e.SessionID != "" && observedID(e.SessionID) == id {
+			events = append(events, e)
+		}
+	}
+	sort.Slice(events, func(i, j int) bool { return events[i].At.Before(events[j].At) })
+	return events, nil
+}
+
+func latestStartEventID(dir string) string {
+	events, err := readObservedEvents(dir, filepath.Base(dir))
+	if err != nil {
+		return ""
+	}
+	id := ""
+	for _, e := range events {
+		if e.Event == "SessionStart" {
+			id = e.ID
+		}
+	}
+	return id
 }
 
 type boundedOutput struct {

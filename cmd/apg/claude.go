@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/tushar-patel28/agent-proving-ground/internal/claudecode"
+	"github.com/tushar-patel28/agent-proving-ground/internal/eventstore"
 	"github.com/tushar-patel28/agent-proving-ground/internal/loop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
 	"github.com/tushar-patel28/agent-proving-ground/internal/stop"
@@ -66,29 +66,51 @@ func claudeConfig(o runOpts, tk task) claudecode.Config {
 // record is flushed to disk; only selected CLI metadata and APG tool/check data
 // are retained. It is intentionally not a copy of Claude Code's raw stream.
 type eventJournal struct {
-	mu  sync.Mutex
-	f   *os.File
-	seq int
-	err error
+	mu       sync.Mutex
+	f        *os.File
+	seq      int
+	err      error
+	streamID string
+	source   string
+	rootID   string
 }
 
 func (j *eventJournal) write(kind string, data any) error {
+	return j.writeRelated(kind, data, "", "")
+}
+
+func (j *eventJournal) writeRelated(kind string, data any, id, parentID string) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.err != nil {
 		return j.err
 	}
-	j.seq++
-	j.err = json.NewEncoder(j.f).Encode(struct {
-		Schema int       `json:"schema_version"`
-		Seq    int       `json:"seq"`
-		Time   time.Time `json:"time"`
-		Type   string    `json:"type"`
-		Data   any       `json:"data"`
-	}{1, j.seq, time.Now().UTC(), kind, data})
-	if j.err == nil {
-		j.err = j.f.Sync()
+	streamID := j.streamID
+	if streamID == "" {
+		streamID = "legacy"
 	}
+	source := j.source
+	if source == "" {
+		source = "controlled"
+	}
+	event, err := eventstore.New(streamID, source, kind, data)
+	if err != nil {
+		j.err = err
+		return err
+	}
+	if id != "" {
+		event.ID = id
+	}
+	if kind == "run_started" {
+		j.rootID = event.ID
+	} else if parentID != "" {
+		event.ParentID = parentID
+	} else {
+		event.ParentID = j.rootID
+	}
+	j.seq++
+	event.Seq = j.seq
+	j.err = eventstore.Append(j.f, event)
 	return j.err
 }
 
@@ -105,12 +127,12 @@ func claudeRunnerWith(o runOpts, tk task, sb sandbox.Sandbox, run func(context.C
 			return "", err
 		}
 		journalPath := filepath.Join(o.tracesDir, tr.RunID+".events.jsonl")
-		f, err := os.OpenFile(journalPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		f, err := os.OpenFile(journalPath, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, 0600)
 		if err != nil {
 			return "", err
 		}
 		defer f.Close()
-		j := &eventJournal{f: f}
+		j := &eventJournal{f: f, streamID: tr.RunID, source: "controlled:claude-code-apg-tools"}
 		tr.ExternalAgent.EventsPath = journalPath
 		agentCtx, cancel := context.WithTimeout(ctx, tk.Limits.Timeout)
 		defer cancel()
@@ -137,7 +159,8 @@ func claudeRunnerWith(o runOpts, tk task, sb sandbox.Sandbox, run func(context.C
 				return claudecode.Reply("APG tool-call budget exhausted", true)
 			}
 			n := len(tr.Steps) + 1
-			if err := j.write("tool_started", map[string]any{"step": n, "tool": name}); err != nil {
+			toolEventID := fmt.Sprintf("%s-tool-%d", tr.RunID, n)
+			if err := j.writeRelated("tool_started", map[string]any{"step": n, "tool": name}, toolEventID, ""); err != nil {
 				callErr = err
 				cancel()
 				return claudecode.Reply("event recording failed", true)
@@ -147,7 +170,7 @@ func claudeRunnerWith(o runOpts, tk task, sb sandbox.Sandbox, run func(context.C
 			})
 			tr.Steps = append(tr.Steps, s)
 			if err != nil {
-				_ = j.write("tool_failed", s)
+				_ = j.writeRelated("tool_failed", s, "", toolEventID)
 				callErr = err
 				cancel()
 				return claudecode.Reply("APG tool execution failed", true)
@@ -157,13 +180,13 @@ func claudeRunnerWith(o runOpts, tk task, sb sandbox.Sandbox, run func(context.C
 			}
 			sr, err := checker.AfterStep(callCtx, n)
 			tr.Steps[len(tr.Steps)-1].WorkspaceChanged = sr.Changed
-			if writeErr := j.write("tool_finished", tr.Steps[len(tr.Steps)-1]); writeErr != nil {
+			if writeErr := j.writeRelated("tool_finished", tr.Steps[len(tr.Steps)-1], "", toolEventID); writeErr != nil {
 				callErr = writeErr
 				cancel()
 				return claudecode.Reply("event recording failed", true)
 			}
 			if err == nil && sr.Ran {
-				err = j.write("check_finished", checker.Runs[len(checker.Runs)-1])
+				err = j.writeRelated("check_finished", checker.Runs[len(checker.Runs)-1], "", toolEventID)
 			}
 			if err != nil {
 				callErr = err

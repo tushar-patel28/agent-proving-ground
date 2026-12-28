@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tushar-patel28/agent-proving-ground/internal/claudecode"
+	"github.com/tushar-patel28/agent-proving-ground/internal/eventstore"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
 	"github.com/tushar-patel28/agent-proving-ground/internal/stop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
@@ -68,9 +69,19 @@ func TestExternalShowAndJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	j := &eventJournal{f: f}
-	if err := j.write("test", map[string]string{"a": "b"}); err != nil {
+	j := &eventJournal{f: f, streamID: "test-run", source: "controlled:test"}
+	if err := j.write("run_started", nil); err != nil {
 		t.Fatal(err)
+	}
+	if err := j.writeRelated("tool_started", nil, "test-tool", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.writeRelated("tool_finished", nil, "", "test-tool"); err != nil {
+		t.Fatal(err)
+	}
+	events, err := eventstore.Read(path)
+	if err != nil || len(events) != 3 || events[1].ParentID != events[0].ID || events[2].ParentID != events[1].ID {
+		t.Fatalf("journal relationships: %+v, %v", events, err)
 	}
 	f.Close()
 	if err := j.write("test", nil); err == nil {

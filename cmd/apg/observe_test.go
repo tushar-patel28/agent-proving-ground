@@ -56,6 +56,12 @@ func TestObservedProjectAndHookLifecycle(t *testing.T) {
 	if err != nil || len(s.Events) != 3 || s.Events[1].Tool != "Bash" || strings.Contains(s.Events[1].Input, "sk-ant-secret") {
 		t.Fatalf("detail %+v, %v", s, err)
 	}
+	if s.Events[0].ID == "" || s.Events[1].ParentID != s.Events[0].ID || s.Events[2].ParentID != s.Events[0].ID {
+		t.Fatalf("missing session parent links: %+v", s.Events)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, s.ID, "events.jsonl")); err != nil {
+		t.Fatalf("shared event journal missing: %v", err)
+	}
 	if _, err := readObserved(dataDir, "../escape", true); err == nil {
 		t.Fatal("accepted path traversal")
 	}

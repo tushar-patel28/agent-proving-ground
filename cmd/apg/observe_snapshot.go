@@ -174,23 +174,13 @@ func readWorkspaceSnapshot(sessionDir, name string) (observedSnapshot, error) {
 }
 
 func latestStartSnapshot(sessionDir string) string {
-	entries, err := os.ReadDir(sessionDir)
+	events, err := readObservedEvents(sessionDir, filepath.Base(sessionDir))
 	if err != nil {
 		return ""
 	}
 	latest := ""
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		f, err := os.Open(filepath.Join(sessionDir, entry.Name()))
-		if err != nil {
-			continue
-		}
-		var event observedEvent
-		err = json.NewDecoder(io.LimitReader(f, 32<<10)).Decode(&event)
-		f.Close()
-		if err == nil && event.Event == "SessionStart" && safeSnapshotName(event.Snapshot) {
+	for _, event := range events {
+		if event.Event == "SessionStart" && safeSnapshotName(event.Snapshot) {
 			latest = event.Snapshot
 		}
 	}

@@ -117,12 +117,12 @@ func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, 
 		return fail(err)
 	}
 	a.EventsPath = filepath.Join(o.tracesDir, id+".events.jsonl")
-	f, err := os.OpenFile(a.EventsPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(a.EventsPath, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return fail(err)
 	}
 	defer f.Close()
-	j := &eventJournal{f: f}
+	j := &eventJournal{f: f, streamID: id, source: "controlled:claude-code-native"}
 	record := func(phase string, results ...sandbox.Result) {
 		for _, r := range results {
 			tr.Commands = append(tr.Commands, trace.Command{Phase: phase, Actor: trace.ActorFor(phase), Result: r})
@@ -194,6 +194,12 @@ func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, 
 		} else if idx, ok := toolSteps[obs.ID]; ok {
 			tr.Steps[idx].Output = obs.Output
 			tr.Steps[idx].IsError = obs.IsError
+		}
+		if obs.Kind == "tool_use" {
+			return j.writeRelated("native_tool", obs, obs.ID, obs.ParentID)
+		}
+		if obs.Kind == "tool_result" {
+			return j.writeRelated("native_tool", obs, "", obs.ID)
 		}
 		return j.write("native_tool", obs)
 	}
