@@ -6,7 +6,7 @@ ways to work with Claude Code:
 | Mode | What APG does | What the result means |
 |---|---|---|
 | **Controlled experiment** | Starts Claude Code with its native tools in an isolated container, then checks its final snapshot in a separate container. | A task-specific PASS/FAIL verdict and a patch for review. |
-| **Observed session** | Records events from a Claude Code session you start in a connected local project. | Tool activity and the project's current tracked-file diff. APG does not assign a verdict. |
+| **Observed session** | Records events from a Claude Code session you start in a connected local project. | Tool activity and a tracked-file diff frozen at session end. APG does not assign a verdict. |
 
 ## Start here
 
