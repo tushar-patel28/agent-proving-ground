@@ -33,6 +33,8 @@ Claude Code session in that project using your normal workflow. It appears in
 to APG's ignored `observed/` folder even when the dashboard is closed. Keep the
 APG executable at the same path after connecting, or connect again after moving
 it. Project-local hooks may require the project's normal Claude Code trust flow.
+Each session's `events.jsonl` is written as hooks arrive, with stable event IDs
+and links back to the session start. Older per-event JSON records remain readable.
 To stop observing that project, remove the APG `observe-hook` handlers from
 `.claude/settings.local.json`. Previously recorded events remain in `observed/`
 until you remove them.

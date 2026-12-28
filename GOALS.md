@@ -17,12 +17,14 @@ final artifacts for others.
 
 ## 2. Persist events as they happen — partial
 
-Controlled Claude Code runs write an incremental JSONL journal; observed
-sessions persist hook events and workspace checkpoints as they arrive. They do
-not yet use one storage interface or event schema. The shared schema needs
-run/session IDs, event IDs, parent IDs, timestamps, source, payload type, and
-safe recovery after interruption. Parallel tools and subagents must fit without
-assuming a single linear sequence.
+Controlled Claude Code runs and observed sessions now use the same durable
+JSONL event envelope and append layer. Records have stream IDs, event IDs,
+parent IDs, timestamps, source, type, and payload. Observed hook processes can
+append concurrently; a partial trailing line after a crash is discarded on the
+next append. Older observed event files remain readable. Native tool results
+link to tool uses, and observed hook events link to the session start. The
+built-in agent still needs to use this store. A shared lifecycle and capability
+contract for all adapters also remains.
 
 ## 3. Make evaluation independent of execution — partial
 
@@ -43,18 +45,15 @@ experiments.
 
 Project-local Claude Code hooks record sessions launched outside APG. The
 collector, settings connection, timeline, and session-start/final workspace
-snapshots have been exercised with a disposable project and Claude-shaped hook
-events. A real host Claude Code session has not yet validated this path; the
-host currently resolves to API-key authentication rather than the university
-login. Captured changes show what happened during a session window, not who
-made each edit.
+snapshots have been exercised with a disposable project and a real host Claude
+Code 2.1.347 session using the university login. That session made a Read and
+Edit call, and APG captured both results and the frozen one-file diff. Captured
+changes show what happened during a session window, not who made each edit.
 
 ## Next milestones
 
-1. Validate the monitoring hooks in a real Claude Code session using an
-   explicitly chosen authentication path. Record what the installed CLI
-   actually emits and correct any gaps.
-2. Unify controlled and observed event storage with parent-child IDs and
-   capability-aware adapters.
-3. Extract the built-in loop behind the shared adapter contract.
-4. Generalize and version evaluators, then add comparison in the UI.
+1. Extract the built-in loop behind a shared adapter contract with explicit
+   configuration, capabilities, cancellation, events, and artifacts. Route its
+   events into the shared store.
+2. Generalize and version evaluators for controlled and observed work.
+3. Add comparison and better artifact navigation in the local UI.
