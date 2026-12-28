@@ -24,10 +24,10 @@ course packet are historical records, not a required development process.
 | --- | --- | --- |
 | Agent adapters | Built-in loop, constrained Claude Code, and native-tool Claude Code use one run-level contract for configuration, capabilities, cancellation, events, and artifacts. | Prove that the contract works for agents with less detailed evidence and for remote workers. |
 | Controlled runs | Native-tool Claude Code runs in a local container; APG freezes its workspace and evaluates it in a separate container. | Execution depends on the user's machine, Docker setup, and local login volume. |
-| Event evidence | Controlled runs and observed sessions write incremental records through a common durable JSONL event store, including event relationships. | Storage is local files; jobs and event access are not yet designed for multiple users or remote workers. |
+| Event evidence | Controlled runs and observed sessions write incremental records through a common durable JSONL event store, including event relationships. Jobs retain links to available evidence across restarts. | Storage and access are still local; remote workers and multiple users need shared storage and ownership checks. |
 | Evaluation | Native runs get a task-specific check against a frozen snapshot and a reviewable patch. | Task sets, evaluator versions, and findings need stable identities; observed work has no optional evaluation path. |
 | Monitoring | Project-local Claude Code hooks capture session events and workspace checkpoints from sessions launched outside APG. This path was exercised with a real host Claude Code session. | Collection and viewing are tied to the same computer; there is no secure upload to an account. |
-| Web experience | The local dashboard starts one native experiment at a time and shows runs, observed sessions, activity, changes, and evaluation. | Jobs live in memory; there are no accounts, hosted access, or cross-run comparison in the UI. |
+| Web experience | The local dashboard starts one native experiment at a time and shows runs, observed sessions, activity, changes, and evaluation. It persists jobs and recovers interrupted ones on restart. | There are no accounts, hosted access, or cross-run comparison in the UI. |
 
 A controlled PASS means the configured check passed on the frozen output. It is
 not a general measure of code quality. Observed changes show what changed during
@@ -39,7 +39,7 @@ in reports and comparisons.
 Milestones are ordered by dependency. Finish a usable slice before opening the
 next one; small fixes and documentation updates can accompany each slice.
 
-### 1. Durable run and job records — next
+### 1. Durable run and job records — complete for the local app
 
 - Persist job state, run identity, task identity, and artifact references so a
   server restart does not erase or strand an experiment.
@@ -48,10 +48,10 @@ next one; small fixes and documentation updates can accompany each slice.
   interrupted run explicit.
 - Keep the current local dashboard working against these records.
 
-**Done when:** a run started in the UI remains discoverable after restarting
-APG, with its existing events and a truthful final or interrupted state. This
-is the first foundation for moving the web app and workers onto different
-machines.
+**Shipped:** a run started in the UI remains discoverable after restarting
+APG, with links to available events and artifacts and a truthful final or
+interrupted state. The local server holds one job-directory lock. This is the
+first foundation for moving the web app and workers onto different machines.
 
 ### 2. Versioned, execution-independent evaluation
 
@@ -122,8 +122,8 @@ without rewriting the runner or evidence model.
 
 ## Working priorities
 
-The immediate feature is **durable run and job records**. After that, version
-evaluation and prove remote execution before opening a public hosted service.
+The next feature is **versioned, execution-independent evaluation**. After that,
+prove remote execution before opening a public hosted service.
 The CLI remains available for automation while the web app grows. Update this
 section when a milestone finishes, rather than leaving every area perpetually
 marked “partial.”

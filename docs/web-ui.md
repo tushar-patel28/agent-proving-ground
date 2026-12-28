@@ -20,6 +20,13 @@ those containers or the APG container login.
 Recent native runs already stored under `traces/` appear in the sidebar. The
 **Activity** tab shows observed Claude Code tool calls and results; **Changes**
 shows the pending patch; **Evaluation** shows the independent checker outcome.
+Experiment jobs are saved under `traces/jobs/` as they start, receive a run ID,
+and finish. Restarting APG keeps completed jobs and their links to traces,
+events, and patches. If APG stopped before a final trace was saved, the job
+appears as **interrupted** and any event journal already written remains
+viewable. An interrupted job has no final verdict. APG permits one server at a
+time for a given traces directory, so a second server cannot mistake a live
+job for an interrupted one.
 
 ## Observe a project
 

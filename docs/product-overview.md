@@ -36,6 +36,7 @@ contents are not shown. Observed sessions therefore have no APG verdict. See the
 |---|---|
 | `traces/<run-id>.json` | Final controlled-run trace and check result. |
 | `traces/<run-id>.events.jsonl` | Incremental selected events from a controlled run. |
+| `traces/jobs/<job-id>.json` | Durable web job state, run ID, and artifact links. |
 | `out/<run-id>/` | Pending or approved patch from the existing review flow. |
 | `observed/` | Locally captured events from connected Claude Code projects. |
 
