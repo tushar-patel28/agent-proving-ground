@@ -1,5 +1,13 @@
 # Trace schema v1
 
+This document describes the original course-era builtin runner and its trace
+fields. Current traces can also include `external_agent` data for Claude Code;
+see [native Claude Code evidence](native-claude-code.md#evidence). Observed
+sessions are stored under `observed/` and are not controlled-run traces; see
+the [product overview](product-overview.md#observed-sessions).
+New controlled traces can also carry an optional `events_path` pointing to a
+durable JSONL journal. Historical traces remain valid without it.
+
 Drafted by Claude Code and reviewed by Tushar.
 Date: Nov 13, 2026 (T2.5)
 
@@ -70,6 +78,7 @@ The v0 traces in `evidence/traces/` (13):
 | `budget` | object | no | agent runs (present exactly when `model` is) | `runAgent` |
 | `truncation` | object | no | agent runs since D26 (Nov 17, 2026): how long tool output was cut (see below). Absent in earlier traces, whose output was cut head-only. | `runAgent` (`loop.OutputLimits`) |
 | `gate` | object | no | when the human gate ran (`apg run`; tests may run without it) | gate phase |
+| `events_path` | string | no | newer controlled runs with an incremental JSONL event journal | runner |
 
 **`exit_reason`**, the fixed list:
 - `check_passed`, `check_failed`: the loop ended on its own, or a mid-run check passed, and the check decided.

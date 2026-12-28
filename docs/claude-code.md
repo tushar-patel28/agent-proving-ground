@@ -73,9 +73,10 @@ patches are saved as pending and never applied automatically.
 - `traces/<run-id>.json`: standard APG tool/check trace, with an optional
   `external_agent` section. `apg show` displays it.
 - `traces/<run-id>.events.jsonl`: incremental records, flushed to disk after each
-  event. Includes selected CLI metadata, tool actions and checks. It survives an
-  interrupted run even when no final trace is available. This initial journal
-  covers the agent phase; the final trace holds setup, gate and cleanup.
+  event. Includes run boundaries, selected CLI metadata, tool actions, checks,
+  and the final artifact reference. It survives an interrupted run even when
+  no final trace is available. The final trace still has detailed setup, gate,
+  and cleanup commands.
 - `out/<run-id>/pending.patch` or `approved.patch`: existing patch workflow.
 
 APG does not save the raw Claude Code stream, thinking blocks, initialization
@@ -96,7 +97,8 @@ The trace keeps external metrics separate from the builtin runner:
 
 Prompt contracts A/B still belong to the builtin loop; combining `--contract`
 with `--agent claude-code --claude-mode apg-tools` is rejected. `apg eval` and `apg compare` remain builtin
-experiment commands. There is no external-session monitoring collector or UI yet.
+experiment commands. The local dashboard and project-local session monitoring
+are described in the [web UI guide](web-ui.md).
 The optional trace extension is readable by the updated APG; old strict readers
 may reject it. Historical traces remain readable.
 

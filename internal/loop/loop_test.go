@@ -362,6 +362,22 @@ func TestAPIErrorIsReturned(t *testing.T) {
 	}
 }
 
+func TestEventWriteFailureStopsBeforeToolExecution(t *testing.T) {
+	client := &fakeClient{responses: []string{toolUse("toolu_1", "run_command", `{"argv":["ls"]}`, 10, 5)}}
+	sb := &fakeSandbox{}
+	c := cfg()
+	c.Event = func(e Event) error {
+		if e.Type == "tool_started" {
+			return errors.New("journal unavailable")
+		}
+		return nil
+	}
+	res, err := Run(context.Background(), client, sb, c, func(string, int, sandbox.Result) {})
+	if err == nil || !strings.Contains(err.Error(), "journal unavailable") || len(sb.execs) != 0 || len(res.Steps) != 1 {
+		t.Fatalf("unrecorded tool execution: steps=%d execs=%v err=%v", len(res.Steps), sb.execs, err)
+	}
+}
+
 // A symlink out of /workspace passes the text checks, so the policy asks
 // the sandbox (realpath) and denies the call; the read itself never runs.
 func TestSymlinkDeniedAfterRealpath(t *testing.T) {

@@ -5,6 +5,9 @@ Claude Code uses its own tool definitions, system prompt, agent loop, and projec
 configuration. APG does not substitute MCP file/command tools or inspect the
 workspace after individual edits. The previous adapter remains available as
 `--claude-mode apg-tools`; results from the two modes are different experiments.
+The native runner enters through APG's common run-level adapter contract. It
+declares its capabilities and journals configuration before image preflight,
+while retaining the frozen export and separate evaluator described below.
 
 ## Setup and university login
 

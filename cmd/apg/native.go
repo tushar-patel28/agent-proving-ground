@@ -58,7 +58,36 @@ func runNativeTask(ctx context.Context, o runOpts, tk task, g *gate.Config) *tra
 
 type nativeExecutor func(context.Context, *sandbox.Docker, claudecode.Config, string, func(claudecode.Observation) error) (claudecode.Result, error)
 
+type nativeRunAdapter struct {
+	opts    runOpts
+	execute nativeExecutor
+	imageID func(context.Context, string) (string, error)
+}
+
+func (a nativeRunAdapter) Configuration() agentConfiguration {
+	return agentConfiguration{Name: "claude-code", Mode: "native", Model: a.opts.claudeModel, Authentication: a.opts.claudeAuth, PermissionMode: a.opts.claudePermissions, MaxCostUSD: a.opts.claudeMaxCost}
+}
+func (a nativeRunAdapter) Capabilities() agentCapabilities {
+	return agentCapabilities{ToolEvents: true, WorkspaceChanges: true, FinalArtifacts: true, Cancellation: true}
+}
+func (a nativeRunAdapter) JournalDir() string                        { return a.opts.tracesDir }
+func (a nativeRunAdapter) Artifacts(tr *trace.Trace) []agentArtifact { return gateArtifacts(tr) }
+func (a nativeRunAdapter) Run(ctx context.Context, tk task, g *gate.Config) *trace.Trace {
+	return runNativeLifecycle(ctx, a, tk, g)
+}
+
+var _ agentAdapter = nativeRunAdapter{}
+
 func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, execute nativeExecutor) *trace.Trace {
+	return executeAdapter(ctx, nativeRunAdapter{opts: o, execute: execute}, tk, g)
+}
+
+func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, g *gate.Config) *trace.Trace {
+	o, execute := adapter.opts, adapter.execute
+	imageID := adapter.imageID
+	if imageID == nil {
+		imageID = sandbox.ImageID
+	}
 	now := time.Now().UTC()
 	suffix := make([]byte, 8)
 	_, randomErr := rand.Read(suffix)
@@ -85,18 +114,34 @@ func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, 
 	if randomErr != nil {
 		return fail(randomErr)
 	}
+	j, f, err := beginAgentJournal(adapter.JournalDir(), tr, tk, adapter)
+	if err != nil {
+		return fail(fmt.Errorf("event journal: %w", err))
+	}
+	a.EventsPath = tr.EventsPath
+	defer f.Close()
+	defer func() {
+		if err := j.write("run_finished", map[string]any{"verdict": tr.Verdict, "exit_reason": tr.ExitReason, "error": tr.Error, "cleanup_errors": a.CleanupErrors, "gate": tr.Gate, "artifacts": adapter.Artifacts(tr)}); err != nil {
+			if tr.Error != "" {
+				tr.Error += "; "
+			}
+			tr.Error += "event journal completion failed: " + err.Error()
+			tr.ExitReason = trace.ReasonError
+			tr.Verdict = trace.VerdictFail
+			tr.Check = trace.Check{}
+		}
+	}()
 	prepCtx, prepCancel := context.WithTimeout(ctx, setupTimeout)
 	defer prepCancel()
-	var err error
-	a.AgentImage, err = sandbox.ImageID(prepCtx, agent.Image)
+	a.AgentImage, err = imageID(prepCtx, agent.Image)
 	if err != nil {
 		return fail(err)
 	}
-	a.EvaluatorImage, err = sandbox.ImageID(prepCtx, evaluator.Image)
+	a.EvaluatorImage, err = imageID(prepCtx, evaluator.Image)
 	if err != nil {
 		return fail(err)
 	}
-	a.ProxyImage, err = sandbox.ImageID(prepCtx, egress.Image)
+	a.ProxyImage, err = imageID(prepCtx, egress.Image)
 	if err != nil {
 		return fail(err)
 	}
@@ -113,23 +158,10 @@ func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, 
 	} else if os.Getenv("ANTHROPIC_API_KEY") == "" {
 		return fail(errors.New("--claude-auth api-key requires ANTHROPIC_API_KEY"))
 	}
-	if err = os.MkdirAll(o.tracesDir, 0755); err != nil {
-		return fail(err)
-	}
-	a.EventsPath = filepath.Join(o.tracesDir, id+".events.jsonl")
-	f, err := os.OpenFile(a.EventsPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return fail(err)
-	}
-	defer f.Close()
-	j := &eventJournal{f: f}
 	record := func(phase string, results ...sandbox.Result) {
 		for _, r := range results {
 			tr.Commands = append(tr.Commands, trace.Command{Phase: phase, Actor: trace.ActorFor(phase), Result: r})
 		}
-	}
-	if err = j.write("run_started", map[string]any{"run_id": id, "task": tk.ID, "agent": a}); err != nil {
-		return fail(err)
 	}
 	// Defers remove the whole container, including native background processes,
 	// even after cancellation or an evaluator failure. The login volume persists.
@@ -145,12 +177,6 @@ func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, 
 		}
 		if err := egress.Stop(cleanup); err != nil {
 			a.CleanupErrors = append(a.CleanupErrors, err.Error())
-		}
-		if err := j.write("run_finished", map[string]any{"verdict": tr.Verdict, "exit_reason": tr.ExitReason, "error": tr.Error, "cleanup_errors": a.CleanupErrors, "gate": tr.Gate}); err != nil {
-			tr.Error = "event journal completion failed: " + err.Error()
-			tr.ExitReason = trace.ReasonError
-			tr.Verdict = trace.VerdictFail
-			tr.Check = trace.Check{}
 		}
 	}()
 	if err = egress.Start(prepCtx); err != nil {
@@ -194,6 +220,12 @@ func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, 
 		} else if idx, ok := toolSteps[obs.ID]; ok {
 			tr.Steps[idx].Output = obs.Output
 			tr.Steps[idx].IsError = obs.IsError
+		}
+		if obs.Kind == "tool_use" {
+			return j.writeRelated("native_tool", obs, obs.ID, obs.ParentID)
+		}
+		if obs.Kind == "tool_result" {
+			return j.writeRelated("native_tool", obs, "", obs.ID)
 		}
 		return j.write("native_tool", obs)
 	}

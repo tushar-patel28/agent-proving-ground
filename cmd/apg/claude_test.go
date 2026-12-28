@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tushar-patel28/agent-proving-ground/internal/claudecode"
+	"github.com/tushar-patel28/agent-proving-ground/internal/eventstore"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
 	"github.com/tushar-patel28/agent-proving-ground/internal/stop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
@@ -68,9 +69,19 @@ func TestExternalShowAndJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	j := &eventJournal{f: f}
-	if err := j.write("test", map[string]string{"a": "b"}); err != nil {
+	j := &eventJournal{f: f, streamID: "test-run", source: "controlled:test"}
+	if err := j.write("run_started", nil); err != nil {
 		t.Fatal(err)
+	}
+	if err := j.writeRelated("tool_started", nil, "test-tool", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.writeRelated("tool_finished", nil, "", "test-tool"); err != nil {
+		t.Fatal(err)
+	}
+	events, err := eventstore.Read(path)
+	if err != nil || len(events) != 3 || events[1].ParentID != events[0].ID || events[2].ParentID != events[1].ID {
+		t.Fatalf("journal relationships: %+v, %v", events, err)
 	}
 	f.Close()
 	if err := j.write("test", nil); err == nil {
@@ -103,7 +114,7 @@ func TestClaudeToolBudgetAndPolicy(t *testing.T) {
 				c.Call(ctx, tc.tool, json.RawMessage(tc.input))
 				return claudecode.Result{}, ctx.Err()
 			}
-			tr := runTaskUsing(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, sb, invoke))
+			tr := runTaskUsingAdapter(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, invoke))
 			if tr.ExitReason != tc.want || len(tr.Steps) != 1 || !sb.stopped || !sb.checkRan {
 				t.Fatalf("%+v", tr)
 			}
@@ -128,7 +139,7 @@ func TestClaudeReportedSuccessStillFailsIndependentCheck(t *testing.T) {
 	invoke := func(context.Context, claudecode.Config) (claudecode.Result, error) {
 		return claudecode.Result{Subtype: "success"}, nil
 	}
-	tr := runTaskUsing(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, sb, invoke))
+	tr := runTaskUsingAdapter(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, invoke))
 	if tr.Verdict != trace.VerdictFail || tr.ExitReason != trace.ReasonCheckFailed {
 		t.Fatalf("%+v", tr)
 	}
@@ -161,7 +172,7 @@ func TestClaudeMidrunCheckStopsFurtherActions(t *testing.T) {
 		}
 		return claudecode.Result{Subtype: "success"}, nil
 	}
-	tr := runTaskUsing(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, sb, invoke))
+	tr := runTaskUsingAdapter(context.Background(), sb, "apg-test", tk, nil, claudeRunnerWith(o, tk, invoke))
 	if tr.Verdict != trace.VerdictPass || len(tr.Steps) != 1 || !tr.Steps[0].WorkspaceChanged || len(tr.CheckRuns) != 1 || !sb.stopped {
 		t.Fatalf("%+v", tr)
 	}
