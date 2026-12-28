@@ -76,6 +76,9 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "observe-hook" {
+		return observeHookMain(args[1:], os.Stdin, stderr)
+	}
 	if len(args) > 0 && args[0] == "web" {
 		return webMain(args[1:], stdout, stderr)
 	}
