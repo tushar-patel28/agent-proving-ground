@@ -119,7 +119,7 @@ type claudeToolAdapter struct {
 }
 
 func (a claudeToolAdapter) Configuration() agentConfiguration {
-	return agentConfiguration{Name: "claude-code", Mode: "apg-tools", Model: a.opts.claudeModel, Authentication: a.opts.claudeAuth}
+	return agentConfiguration{Name: "claude-code", Mode: "apg-tools", Model: a.opts.claudeModel, Authentication: a.opts.claudeAuth, MaxCostUSD: a.opts.claudeMaxCost}
 }
 func (a claudeToolAdapter) Capabilities() agentCapabilities {
 	return agentCapabilities{ToolEvents: true, WorkspaceChanges: true, FinalArtifacts: true, Cancellation: true}
@@ -127,11 +127,11 @@ func (a claudeToolAdapter) Capabilities() agentCapabilities {
 func (a claudeToolAdapter) JournalDir() string                        { return a.opts.tracesDir }
 func (a claudeToolAdapter) Artifacts(tr *trace.Trace) []agentArtifact { return gateArtifacts(tr) }
 
-func claudeRunner(o runOpts, tk task) agentAdapter {
+func claudeRunner(o runOpts, tk task) agentPhase {
 	return claudeRunnerWith(o, tk, claudecode.Run)
 }
 
-func claudeRunnerWith(o runOpts, tk task, run func(context.Context, claudecode.Config) (claudecode.Result, error)) agentAdapter {
+func claudeRunnerWith(o runOpts, tk task, run func(context.Context, claudecode.Config) (claudecode.Result, error)) agentPhase {
 	return claudeToolAdapter{opts: o, task: tk, run: run}
 }
 

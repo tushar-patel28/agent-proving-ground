@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -12,6 +14,65 @@ import (
 	"github.com/tushar-patel28/agent-proving-ground/internal/eventstore"
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
+
+func TestRunAdaptersShareJournalContract(t *testing.T) {
+	adapters := map[string]agentAdapter{
+		"builtin":     preparedRunAdapter{agent: builtinAdapter{contract: contracts.MustGet(contracts.Default)}},
+		"claude-code": preparedRunAdapter{agent: claudeToolAdapter{opts: runOpts{claudeAuth: "login", claudeMode: "apg-tools"}}},
+		"native":      nativeRunAdapter{opts: runOpts{claudeAuth: "login", claudeMode: "native"}},
+	}
+	for name, adapter := range adapters {
+		t.Run(name, func(t *testing.T) {
+			tr := &trace.Trace{RunID: "fixture-run", TaskID: "fixture-task", Gate: &trace.Gate{ExportedPath: "pending.patch"}}
+			j, f, err := beginAgentJournal(t.TempDir(), tr, exitTask(roomy), adapter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := j.write("run_finished", map[string]any{"artifacts": adapter.Artifacts(tr)}); err != nil {
+				t.Fatal(err)
+			}
+			f.Close()
+			events, err := eventstore.Read(tr.EventsPath)
+			if err != nil || len(events) != 2 {
+				t.Fatalf("events: %+v, %v", events, err)
+			}
+			var started struct {
+				Configuration agentConfiguration `json:"configuration"`
+				Capabilities  agentCapabilities  `json:"capabilities"`
+			}
+			if err := json.Unmarshal(events[0].Data, &started); err != nil {
+				t.Fatal(err)
+			}
+			if started.Configuration != adapter.Configuration() || started.Capabilities != adapter.Capabilities() || !started.Capabilities.Cancellation || !started.Capabilities.FinalArtifacts {
+				t.Fatalf("descriptor mismatch: %+v", started)
+			}
+			if events[0].StreamID != tr.RunID || events[0].Source != "controlled:"+started.Configuration.Name+":"+started.Configuration.Mode || events[1].ParentID != events[0].ID {
+				t.Fatalf("event relationship: %+v", events)
+			}
+			if got := adapter.Artifacts(tr); len(got) != 1 || got[0].Path != tr.Gate.ExportedPath {
+				t.Fatalf("artifacts: %+v", got)
+			}
+		})
+	}
+}
+
+func TestNativeAdapterRetainsPreflightFailure(t *testing.T) {
+	dir := t.TempDir()
+	adapter := nativeRunAdapter{opts: runOpts{claudeAuth: "login", claudePermissions: "bypassPermissions", tracesDir: dir}, imageID: func(context.Context, string) (string, error) {
+		return "", errors.New("fixture image unavailable")
+	}}
+	tr := executeAdapter(context.Background(), adapter, exitTask(roomy), nil)
+	if tr.ExitReason != trace.ReasonError || tr.Check.Ran || tr.EventsPath == "" || tr.ExternalAgent.EventsPath != tr.EventsPath || tr.EndedAt.IsZero() {
+		t.Fatalf("preflight trace: %+v", tr)
+	}
+	events, err := eventstore.Read(tr.EventsPath)
+	if err != nil || len(events) != 2 || events[0].Type != "run_started" || events[1].Type != "run_finished" {
+		t.Fatalf("preflight evidence: %+v, %v", events, err)
+	}
+	if _, err := trace.Write(t.TempDir(), tr); err != nil {
+		t.Fatal(err)
+	}
+}
 
 type pauseAfterToolClient struct {
 	exitClient

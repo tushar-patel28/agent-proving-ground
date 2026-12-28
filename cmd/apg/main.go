@@ -138,7 +138,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	g := &gate.Config{In: os.Stdin, Out: stderr, Interactive: isTerminal(os.Stdin), OutDir: opts.outDir}
 	var tr *trace.Trace
 	if opts.agent == "claude-code" {
-		tr = runTaskUsingAdapter(ctx, sb, sb.PodName(), tk, g, claudeRunner(opts, tk))
+		tr = executeAdapter(ctx, preparedRunAdapter{agent: claudeRunner(opts, tk), sandbox: sb, pod: sb.PodName()}, tk, g)
 	} else {
 		tr = runTaskWithJournal(ctx, sb, sb.PodName(), tk, opts.contract, client, g, opts.tracesDir)
 	}
@@ -411,11 +411,14 @@ func runTaskWith(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, c
 }
 
 func runTaskWithJournal(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, c contracts.Contract, client loop.Client, g *gate.Config, tracesDir string) *trace.Trace {
-	var adapter agentAdapter
+	var adapter agentPhase
 	if client != nil {
 		adapter = builtinAdapter{contract: c, client: client, tracesDir: tracesDir}
 	}
-	return runTaskUsingAdapter(ctx, sb, pod, tk, g, adapter)
+	if adapter == nil {
+		return runTaskUsingAdapter(ctx, sb, pod, tk, g, nil)
+	}
+	return executeAdapter(ctx, preparedRunAdapter{agent: adapter, sandbox: sb, pod: pod}, tk, g)
 }
 
 // agentRunner remains for tests that inject a phase function. Product paths
@@ -429,7 +432,7 @@ func runTaskUsing(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, 
 	return runTaskUsingAdapter(ctx, sb, pod, tk, g, agentFuncAdapter{run: runner})
 }
 
-func runTaskUsingAdapter(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, g *gate.Config, adapter agentAdapter) *trace.Trace {
+func runTaskUsingAdapter(ctx context.Context, sb sandbox.Sandbox, pod string, tk task, g *gate.Config, adapter agentPhase) *trace.Trace {
 	start := time.Now().UTC()
 	tr := &trace.Trace{
 		SchemaVersion: trace.SchemaVersion,
@@ -441,16 +444,10 @@ func runTaskUsingAdapter(ctx context.Context, sb sandbox.Sandbox, pod string, tk
 	var events *eventJournal
 	var journalErr error
 	if adapter != nil && adapter.JournalDir() != "" {
-		if journalErr = os.MkdirAll(adapter.JournalDir(), 0755); journalErr == nil {
-			path := filepath.Join(adapter.JournalDir(), tr.RunID+".events.jsonl")
-			var f *os.File
-			f, journalErr = os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, 0600)
-			if journalErr == nil {
-				defer f.Close()
-				tr.EventsPath = path
-				events = &eventJournal{f: f, streamID: tr.RunID, source: "controlled:" + adapter.Configuration().Name + ":" + adapter.Configuration().Mode}
-				journalErr = events.write("run_started", map[string]any{"run_id": tr.RunID, "task": tk.ID, "configuration": adapter.Configuration(), "capabilities": adapter.Capabilities()})
-			}
+		var f *os.File
+		events, f, journalErr = beginAgentJournal(adapter.JournalDir(), tr, tk, preparedRunAdapter{agent: adapter, sandbox: sb, pod: pod})
+		if f != nil {
+			defer f.Close()
 		}
 	}
 	// rec is a closure that appends to tr.Commands. "rs ...sandbox.Result"

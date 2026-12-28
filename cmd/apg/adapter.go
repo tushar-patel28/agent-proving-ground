@@ -2,18 +2,36 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 
 	"github.com/tushar-patel28/agent-proving-ground/contracts"
+	"github.com/tushar-patel28/agent-proving-ground/internal/gate"
 	"github.com/tushar-patel28/agent-proving-ground/internal/loop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
 	"github.com/tushar-patel28/agent-proving-ground/internal/stop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
-// agentAdapter is the execution-phase contract for agents that use APG's
-// prepared sandbox and checker. The native Claude Code runner has a different
-// container/export lifecycle and is not yet migrated to this contract.
+// agentAdapter is the run-level contract. Adapters declare what they can
+// report, execute under a cancellable context, write incremental events, and
+// report artifacts. Each adapter owns its execution strategy; the native
+// strategy preserves a separate frozen export and evaluator.
 type agentAdapter interface {
+	Configuration() agentConfiguration
+	Capabilities() agentCapabilities
+	JournalDir() string
+	Run(context.Context, task, *gate.Config) *trace.Trace
+	Artifacts(*trace.Trace) []agentArtifact
+}
+
+func executeAdapter(ctx context.Context, adapter agentAdapter, tk task, g *gate.Config) *trace.Trace {
+	return adapter.Run(ctx, tk, g)
+}
+
+// agentPhase is the smaller contract for agents that use an APG-prepared
+// sandbox and checker. Both implementations receive the same event sink.
+type agentPhase interface {
 	Configuration() agentConfiguration
 	Capabilities() agentCapabilities
 	JournalDir() string
@@ -22,11 +40,13 @@ type agentAdapter interface {
 }
 
 type agentConfiguration struct {
-	Name           string `json:"name"`
-	Mode           string `json:"mode"`
-	Model          string `json:"model,omitempty"`
-	Authentication string `json:"authentication,omitempty"`
-	Contract       string `json:"contract,omitempty"`
+	Name           string  `json:"name"`
+	Mode           string  `json:"mode"`
+	Model          string  `json:"model,omitempty"`
+	Authentication string  `json:"authentication,omitempty"`
+	Contract       string  `json:"contract,omitempty"`
+	PermissionMode string  `json:"permission_mode,omitempty"`
+	MaxCostUSD     float64 `json:"max_cost_usd,omitempty"`
 }
 
 // Capabilities describe available evidence, not promises about its quality.
@@ -58,6 +78,44 @@ type agentEnvironment struct {
 	Record  func(string, ...sandbox.Result)
 	Trace   *trace.Trace
 	Events  agentEventSink
+}
+
+type preparedRunAdapter struct {
+	agent   agentPhase
+	sandbox sandbox.Sandbox
+	pod     string
+}
+
+func (a preparedRunAdapter) Configuration() agentConfiguration { return a.agent.Configuration() }
+func (a preparedRunAdapter) Capabilities() agentCapabilities   { return a.agent.Capabilities() }
+func (a preparedRunAdapter) JournalDir() string                { return a.agent.JournalDir() }
+func (a preparedRunAdapter) Artifacts(tr *trace.Trace) []agentArtifact {
+	return a.agent.Artifacts(tr)
+}
+func (a preparedRunAdapter) Run(ctx context.Context, tk task, g *gate.Config) *trace.Trace {
+	return runTaskUsingAdapter(ctx, a.sandbox, a.pod, tk, g, a.agent)
+}
+
+var _ agentAdapter = preparedRunAdapter{}
+
+// Both execution strategies use this journal envelope and storage layer.
+func beginAgentJournal(dir string, tr *trace.Trace, tk task, adapter agentAdapter) (*eventJournal, *os.File, error) {
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, nil, err
+	}
+	path := filepath.Join(dir, tr.RunID+".events.jsonl")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return nil, nil, err
+	}
+	tr.EventsPath = path
+	c := adapter.Configuration()
+	j := &eventJournal{f: f, streamID: tr.RunID, source: "controlled:" + c.Name + ":" + c.Mode}
+	if err := j.write("run_started", map[string]any{"run_id": tr.RunID, "task": tr.TaskID, "limits": tk.Limits, "configuration": c, "capabilities": adapter.Capabilities()}); err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return j, f, nil
 }
 
 type builtinAdapter struct {
