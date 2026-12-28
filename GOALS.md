@@ -53,7 +53,7 @@ APG, with links to available events and artifacts and a truthful final or
 interrupted state. The local server holds one job-directory lock. This is the
 first foundation for moving the web app and workers onto different machines.
 
-### 2. Versioned, execution-independent evaluation — complete for retained outputs
+### 2. Versioned, execution-independent evaluation — implemented; live validation pending
 
 - Give task sets and evaluators immutable version identifiers. Record them with
   each result alongside the input snapshot and available evidence.
@@ -126,7 +126,9 @@ without rewriting the runner or evidence model.
 ## Working priorities
 
 The next feature is **remote controlled experiments**. Prove that boundary
-before opening a public hosted service.
+before opening a public hosted service. First run the native and observed
+evaluation container fixtures when the Docker daemon and APG images are
+available; this environment could only run the non-container checks.
 The CLI remains available for automation while the web app grows. Update this
 section when a milestone finishes, rather than leaving every area perpetually
 marked “partial.”
