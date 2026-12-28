@@ -24,6 +24,7 @@ Claude Code session there. To run a controlled experiment, first complete the
 The [web UI guide](docs/web-ui.md) explains both flows.
 
 Current product documentation: [overview and boundaries](docs/product-overview.md),
+[goals and next milestones](GOALS.md),
 [native Claude Code experiments](docs/native-claude-code.md),
 [local dashboard and monitoring](docs/web-ui.md), and
 [development](docs/development.md). The optional, constrained Claude Code

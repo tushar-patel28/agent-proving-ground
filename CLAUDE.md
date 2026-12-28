@@ -24,6 +24,7 @@ version new task sets/checks rather than relabeling old results.
 - State what ran, what changed, and material limitations. Update the README or
   owning guide when behavior, setup, data formats, or important limits change.
   Keep docs useful and proportional; do not create course-style paperwork.
+- Keep `GOALS.md` aligned with shipped capabilities and the next milestone.
 - Make a separate commit for each coherent feature and push the working branch
   to Tushar's personal GitHub repository periodically, as requested. New
   branches use `codex/`.
