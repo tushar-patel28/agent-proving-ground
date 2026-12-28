@@ -5,7 +5,7 @@ experiments using the existing university login. It shows live native tool
 activity, the exported patch, and the result from APG's separate evaluator.
 It can also observe Claude Code sessions you start in connected local projects.
 
-From the repository root, after completing the [native Claude Code setup](native-claude-code.md):
+From the repository root:
 
 ```sh
 go build -o bin/apg ./cmd/apg
@@ -14,6 +14,9 @@ go build -o bin/apg ./cmd/apg
 
 Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose a task and
 select **Start experiment**. You can leave the page open while the run finishes.
+Controlled experiments require the [native Claude Code setup](native-claude-code.md#setup-and-university-login)
+and Docker Desktop. Connecting a project for observation does not require
+those containers or the APG container login.
 Recent native runs already stored under `traces/` appear in the sidebar. The
 **Activity** tab shows observed Claude Code tool calls and results; **Changes**
 shows the pending patch; **Evaluation** shows the independent checker outcome.
@@ -30,6 +33,9 @@ Claude Code session in that project using your normal workflow. It appears in
 to APG's ignored `observed/` folder even when the dashboard is closed. Keep the
 APG executable at the same path after connecting, or connect again after moving
 it. Project-local hooks may require the project's normal Claude Code trust flow.
+To stop observing that project, remove the APG `observe-hook` handlers from
+`.claude/settings.local.json`. Previously recorded events remain in `observed/`
+until you remove them.
 
 An observed session is **not isolated or independently evaluated** by APG. Its
 Changes tab shows the project's current tracked-file diff, which can include
@@ -47,6 +53,5 @@ review; starting a run does not apply it to this repository.
 
 Use `./bin/apg web --port 9000` for another local port. `--tasks`, `--traces`,
 `--out`, and `--observed` select the task, trace, patch, and observed-session
-directories if you keep them
-outside the repository defaults. Run the command from the repository root so
+directories if you keep them outside the repository defaults. Run the command from the repository root so
 Docker image paths and default directories resolve correctly.

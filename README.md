@@ -1,16 +1,40 @@
 # Agent Proving Ground
 
-**Post-course development:** APG now runs Claude Code with its native tools inside
-an isolated container and evaluates final changes in a separate container.
-Use `apg claude-login` once, then `apg run 001 --agent claude-code`.
-[Setup, authentication, architecture, and limits](docs/native-claude-code.md).
-For a local dashboard, build APG and run `./bin/apg web`, then open
-`http://127.0.0.1:8765/`. You can start a native Claude Code experiment and
-inspect its tool calls, final patch, and independent evaluation there.
-[Web UI guide](docs/web-ui.md).
-Connect a local project from the dashboard to observe Claude Code sessions you
-start there; observed sessions do not receive APG evaluation verdicts.
-The course results below describe the original builtin-agent release.
+APG is a local workbench for studying coding agents. It currently supports two
+ways to work with Claude Code:
+
+| Mode | What APG does | What the result means |
+|---|---|---|
+| **Controlled experiment** | Starts Claude Code with its native tools in an isolated container, then checks its final snapshot in a separate container. | A task-specific PASS/FAIL verdict and a patch for review. |
+| **Observed session** | Records events from a Claude Code session you start in a connected local project. | Tool activity and the project's current tracked-file diff. APG does not assign a verdict. |
+
+## Start here
+
+Build and open the local dashboard from this repository:
+
+```sh
+go build -o bin/apg ./cmd/apg
+./bin/apg web
+```
+
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). To observe a project,
+enter its local path under **Observe a project**, connect it, and start a new
+Claude Code session there. To run a controlled experiment, first complete the
+[Docker image and university-login setup](docs/native-claude-code.md#setup-and-university-login).
+The [web UI guide](docs/web-ui.md) explains both flows.
+
+Current product documentation: [overview and boundaries](docs/product-overview.md),
+[native Claude Code experiments](docs/native-claude-code.md),
+[local dashboard and monitoring](docs/web-ui.md), and
+[development](docs/development.md). The optional, constrained Claude Code
+adapter is documented [separately](docs/claude-code.md).
+
+The material below records APG's **original course release**. It remains here
+so its evidence and links retain their original context. Its kind-based runner,
+API-key setup, and demo instructions do not describe the current native
+Claude Code workflow above.
+
+## Original course release (historical)
 
 ## What this is
 

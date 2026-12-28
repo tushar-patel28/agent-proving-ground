@@ -96,7 +96,8 @@ The trace keeps external metrics separate from the builtin runner:
 
 Prompt contracts A/B still belong to the builtin loop; combining `--contract`
 with `--agent claude-code --claude-mode apg-tools` is rejected. `apg eval` and `apg compare` remain builtin
-experiment commands. There is no external-session monitoring collector or UI yet.
+experiment commands. The local dashboard and project-local session monitoring
+are described in the [web UI guide](web-ui.md).
 The optional trace extension is readable by the updated APG; old strict readers
 may reject it. Historical traces remain readable.
 

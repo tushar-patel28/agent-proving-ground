@@ -1,5 +1,11 @@
 # Trace schema v1
 
+This document describes the original course-era builtin runner and its trace
+fields. Current traces can also include `external_agent` data for Claude Code;
+see [native Claude Code evidence](native-claude-code.md#evidence). Observed
+sessions are stored under `observed/` and are not controlled-run traces; see
+the [product overview](product-overview.md#observed-sessions).
+
 Drafted by Claude Code and reviewed by Tushar.
 Date: Nov 13, 2026 (T2.5)
 
