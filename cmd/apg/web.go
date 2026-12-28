@@ -24,7 +24,7 @@ import (
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
-const webUsage = "usage: apg web [--port 8765] [--tasks dir] [--traces dir] [--out dir]"
+const webUsage = "usage: apg web [--port 8765] [--tasks dir] [--traces dir] [--out dir] [--observed dir]"
 
 type webJob struct {
 	ID        string    `json:"id"`
@@ -40,11 +40,12 @@ type webApp struct {
 	active                      bool
 	ctx                         context.Context
 	tasksDir, tracesDir, outDir string
+	observedDir                 string
 	run                         func(context.Context, runOpts, task, *gate.Config) *trace.Trace
 }
 
 func newWebApp(tasksDir, tracesDir, outDir string) *webApp {
-	return &webApp{jobs: map[string]*webJob{}, ctx: context.Background(), tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, run: runNativeTask}
+	return &webApp{jobs: map[string]*webJob{}, ctx: context.Background(), tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault, run: runNativeTask}
 }
 func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -74,6 +75,12 @@ func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.runs(w)
 	case r.URL.Path == "/api/jobs" && r.Method == http.MethodGet:
 		a.listJobs(w)
+	case r.URL.Path == "/api/observed" && r.Method == http.MethodGet:
+		a.observed(w)
+	case r.URL.Path == "/api/observed/attach" && r.Method == http.MethodPost:
+		a.attachObserved(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/observed/") && r.Method == http.MethodGet:
+		a.observedDetail(w, strings.TrimPrefix(r.URL.Path, "/api/observed/"))
 	case r.URL.Path == "/api/jobs" && r.Method == http.MethodPost:
 		a.start(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/jobs/") && r.Method == http.MethodGet:
@@ -180,6 +187,48 @@ func (a *webApp) listJobs(w http.ResponseWriter) {
 	a.mu.Unlock()
 	sort.Slice(items, func(i, j int) bool { return items[i].StartedAt.After(items[j].StartedAt) })
 	sendJSON(w, 200, items)
+}
+func (a *webApp) observed(w http.ResponseWriter) {
+	sessions, err := listObserved(a.observedDir)
+	if err != nil {
+		webError(w, 500, "cannot read observed sessions")
+		return
+	}
+	sendJSON(w, 200, sessions)
+}
+func (a *webApp) observedDetail(w http.ResponseWriter, id string) {
+	s, err := readObserved(a.observedDir, id, true)
+	if err != nil {
+		webError(w, 404, "observed session not found")
+		return
+	}
+	sendJSON(w, 200, s)
+}
+func (a *webApp) attachObserved(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Project string `json:"project"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil || req.Project == "" {
+		webError(w, 400, "project path required")
+		return
+	}
+	if len(req.Project) > 2048 {
+		webError(w, 400, "project path too long")
+		return
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		webError(w, 500, "cannot locate APG executable")
+		return
+	}
+	path, err := attachObservedProject(req.Project, a.observedDir, binary)
+	if err != nil {
+		webError(w, 400, err.Error())
+		return
+	}
+	sendJSON(w, 200, map[string]string{"settings": path})
 }
 func (a *webApp) job(w http.ResponseWriter, id string) {
 	if !runIDArg.MatchString(id) {
@@ -334,6 +383,7 @@ func webMain(args []string, stdout, stderr io.Writer) int {
 	tasks := fs.String("tasks", "tasks", "")
 	traces := fs.String("traces", "traces", "")
 	out := fs.String("out", "out", "")
+	observed := fs.String("observed", observedDefault, "")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *port < 0 || *port > 65535 {
 		fmt.Fprintln(stderr, webUsage)
 		return exitError
@@ -347,6 +397,7 @@ func webMain(args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	app := newWebApp(*tasks, *traces, *out)
+	app.observedDir = *observed
 	app.ctx = ctx
 	server := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second}
 	go func() {

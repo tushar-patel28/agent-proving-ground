@@ -8,6 +8,8 @@ For a local dashboard, build APG and run `./bin/apg web`, then open
 `http://127.0.0.1:8765/`. You can start a native Claude Code experiment and
 inspect its tool calls, final patch, and independent evaluation there.
 [Web UI guide](docs/web-ui.md).
+Connect a local project from the dashboard to observe Claude Code sessions you
+start there; observed sessions do not receive APG evaluation verdicts.
 The course results below describe the original builtin-agent release.
 
 ## What this is
