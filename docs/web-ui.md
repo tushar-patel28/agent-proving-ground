@@ -65,6 +65,7 @@ container (requiring the APG evaluator Docker image) and shows the versioned
 finding under **Evaluation**. Ineligible
 sessions return a reason and receive no verdict. A check of observed files does
 not establish who made the changes or that the session was controlled by APG.
+APG's own project-local `.claude` settings are excluded from the task snapshot.
 
 The changes occurred within the observed session window; APG cannot establish
 which actor made them when people or other processes work concurrently. The

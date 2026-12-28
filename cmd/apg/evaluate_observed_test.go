@@ -38,6 +38,30 @@ func TestObservedEvaluationRequiresCompleteFrozenFiles(t *testing.T) {
 	}
 }
 
+func TestObservedSnapshotExcludesCollectorSettings(t *testing.T) {
+	project := t.TempDir()
+	if err := os.WriteFile(filepath.Join(project, "answer.py"), []byte("value = 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "answer.py"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = project
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, output)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(project, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, ".claude", "settings.local.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := captureWorkspace(project, t.TempDir(), "start", true)
+	if err != nil || !s.Complete || len(s.Files) != 1 {
+		t.Fatalf("collector settings affected capture: %+v %v", s, err)
+	}
+}
+
 func TestObservedEvaluationOnDocker(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires Docker evaluator image")
