@@ -1,0 +1,21 @@
+--- a/confparse/parser.py
++++ b/confparse/parser.py
+@@ -148,11 +148,17 @@
+     """Return raw without its inline comment: everything from the first ";"
+     or "#" that is outside double quotes."""
+     in_quotes = False
+-    for i, ch in enumerate(raw):
++    i = 0
++    while i < len(raw):
++        ch = raw[i]
++        if in_quotes and raw.startswith('\\"', i):
++            i += 2  # an escaped quote inside quotes does not end them
++            continue
+         if ch == '"':
+             in_quotes = not in_quotes
+         elif ch in ";#" and not in_quotes:
+             return raw[:i]
++        i += 1
+     return raw
+ 
+ 

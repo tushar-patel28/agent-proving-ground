@@ -46,6 +46,8 @@ APG stores incremental event journals, run and job records, frozen outputs, and 
 
 The full Go suite passed with Docker for v1.2. A real dashboard-started Claude Code experiment passed task 001, saved native tool calls and a patch, and passed a separate recheck of the frozen output. This is a local, single-user product developed on macOS with Apple silicon; full native operation on other platforms has not been validated.
 
+The [published held-out evaluation](docs/experiments.md) now compares native Haiku and Sonnet on seven tasks, with frozen outputs and traces. Both matched the original task verdicts, but a supplemental check found a defect in one Sonnet patch that the original checker missed.
+
 For contributors, run `go build ./...`, `go test -short ./...`, and `go vet ./...`. The full `go test ./...` includes container checks when Docker and the relevant local setup are available. See [development](docs/development.md) for the test and architecture map.
 
 ## Documentation

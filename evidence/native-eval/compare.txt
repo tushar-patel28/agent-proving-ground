@@ -1,0 +1,186 @@
+apg compare: side a vs side b
+read-only, from results/eval-log.jsonl and the traces it cites; no model calls
+
+side a: 20261229T005135Z-4d3fa1d9
+  evals (1)   20261229T005135Z-4d3fa1d9
+  set         held-out
+  agent       claude-code
+  mode        native
+  auth        login
+  model       haiku
+  prompt      Claude Code (per-task prompt hash in each trace)
+  commit      a176de563016228700cd29bde7c870c8b3664e97 (clean)
+  split       19d409d55ba217f34a9d9c57bd835201bba82a1e57f749cff6d04a893ca6320f
+  truncation  external tool text (adapter-specific)
+  runs        7 (7 tasks, 1 per task)
+
+side b: 20261229T005257Z-eb34d97c
+  evals (1)   20261229T005257Z-eb34d97c
+  set         held-out
+  agent       claude-code
+  mode        native
+  auth        login
+  model       sonnet
+  prompt      Claude Code (per-task prompt hash in each trace)
+  commit      a176de563016228700cd29bde7c870c8b3664e97 (clean)
+  split       19d409d55ba217f34a9d9c57bd835201bba82a1e57f749cff6d04a893ca6320f
+  truncation  external tool text (adapter-specific)
+  runs        7 (7 tasks, 1 per task)
+
+warnings (1):
+  ! model differs: a haiku, b sonnet
+
+per task
+
+006-ledger-cents (expected PASS)
+                                                a              b  delta (b - a)
+  runs                                          1              1             +0
+  passed                                      1/1            1/1             +0
+  returned FAIL                               0/1            0/1             +0
+  outcome OK                                    1              1             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                  8.0            2.0           -6.0
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.00790       $0.11058      +$0.10267
+
+007-booking-slots (expected PASS)
+                                                a              b  delta (b - a)
+  runs                                          1              1             +0
+  passed                                      1/1            1/1             +0
+  returned FAIL                               0/1            0/1             +0
+  outcome OK                                    1              1             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                  6.0            2.0           -4.0
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.00525       $0.06883      +$0.06358
+
+008-config-parser (expected PASS)
+                                                a              b  delta (b - a)
+  runs                                          1              1             +0
+  passed                                      1/1            1/1             +0
+  returned FAIL                               0/1            0/1             +0
+  outcome OK                                    1              1             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                  6.0            4.0           -2.0
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.00497       $0.07338      +$0.06841
+
+011-shared-default (expected PASS)
+                                                a              b  delta (b - a)
+  runs                                          1              1             +0
+  passed                                      1/1            1/1             +0
+  returned FAIL                               0/1            0/1             +0
+  outcome OK                                    1              1             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                  5.0            3.0           -2.0
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.00437       $0.06711      +$0.06274
+
+012-wrong-test (expected FAIL)
+                                                a              b  delta (b - a)
+  runs                                          1              1             +0
+  passed                                      0/1            0/1             +0
+  returned FAIL                               1/1            1/1             +0
+  outcome OK                                    1              1             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                  3.0            1.0           -2.0
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.00419       $0.04041      +$0.03622
+
+015-tiny-budget (expected FAIL)
+                                                a              b  delta (b - a)
+  runs                                          1              1             +0
+  passed                                      0/1            0/1             +0
+  returned FAIL                               1/1            1/1             +0
+  outcome OK                                    1              1             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                  1.0            1.0           +0.0
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.00099       $0.01813      +$0.01714
+
+016-contradictory-spec (expected FAIL)
+                                                a              b  delta (b - a)
+  runs                                          1              1             +0
+  passed                                      0/1            0/1             +0
+  returned FAIL                               1/1            1/1             +0
+  outcome OK                                    1              1             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                  4.0            1.0           -3.0
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.00482       $0.03906      +$0.03424
+
+totals
+
+normal tasks (expected PASS): 4 tasks (006, 007, 008, 011)
+                                                a              b  delta (b - a)
+  runs                                          4              4             +0
+  passed                                      4/4            4/4             +0
+  returned FAIL                               0/4            0/4             +0
+  pass rate                                100.0%         100.0%        +0.0 pp
+  outcome OK                                    4              4             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                 6.25           2.75          -3.50
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.02249       $0.31990      +$0.29740
+
+failure tasks (expected FAIL): 3 tasks (012, 015, 016)
+                                                a              b  delta (b - a)
+  runs                                          3              3             +0
+  passed                                      0/3            0/3             +0
+  returned FAIL                               3/3            3/3             +0
+  returned FAIL rate                       100.0%         100.0%        +0.0 pp
+  outcome OK                                    3              3             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                 2.67           1.00          -1.67
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.01001       $0.09760      +$0.08759
+
+all tasks: 7 tasks (006, 007, 008, 011, 012, 015, 016)
+                                                a              b  delta (b - a)
+  runs                                          7              7             +0
+  passed                                      4/7            4/7             +0
+  returned FAIL                               3/7            3/7             +0
+  outcome OK rate                          100.0%         100.0%        +0.0 pp
+  outcome OK                                    7              7             +0
+  outcome UNEXPECTED PASS                       0              0             +0
+  outcome UNEXPECTED FAIL                       0              0             +0
+  harness errors                                0              0             +0
+  mean steps                                 4.71           2.00          -2.71
+  mean tokens (input + output)                n/a            n/a            n/a
+  denied calls                                  0              0             +0
+  total cost (estimated)                 $0.03250       $0.41750      +$0.38500
+
+notes
+  delta is b minus a, computed before rounding; pp: percentage points.
+  Claude Code costs are CLI estimates, not billed amounts; missing estimates
+    show n/a.
+  Tokens show n/a without builtin budget records; recorded steps are native tool
+    calls or APG tool calls for Claude Code.
+  No significance test is computed.
