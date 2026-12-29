@@ -17,7 +17,6 @@ import (
 	"github.com/tushar-patel28/agent-proving-ground/contracts"
 	"github.com/tushar-patel28/agent-proving-ground/internal/loop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
-	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
 func TestRunArgsContract(t *testing.T) {
@@ -69,7 +68,7 @@ func (s *systemSpy) New(ctx context.Context, p anthropic.MessageNewParams) (*ant
 }
 
 // apg eval --contract B: B's system prompt is what the model gets, and the
-// eval-log line, EVAL-LOG.md, and the trace all name contract B.
+// eval-log line and the trace both name contract B.
 func TestEvalContractB(t *testing.T) {
 	root := t.TempDir()
 	tasksDir := filepath.Join(root, "tasks")
@@ -117,39 +116,12 @@ func TestEvalContractB(t *testing.T) {
 	if e.PromptContract != "B" || e.PromptVersion != wantVersion {
 		t.Errorf("eval-log line: contract %q, prompt version %s; want B, %s", e.PromptContract, e.PromptVersion, wantVersion)
 	}
-	md, _ := os.ReadFile(filepath.Join(opts.resultsDir, "EVAL-LOG.md"))
-	if !strings.Contains(string(md), "- Prompt contract: `B`\n") {
-		t.Errorf("EVAL-LOG.md does not name contract B:\n%s", md)
-	}
-	f, err := os.Open(e.Rows[0].Trace)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	tr, err := trace.Decode(f)
+	tr, err := readTrace(e.Rows[0].Trace)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tr.PromptContract != "B" || tr.PromptVersion != wantVersion {
 		t.Errorf("trace: contract %q, prompt version %s; want B, %s", tr.PromptContract, tr.PromptVersion, wantVersion)
-	}
-}
-
-// Eval-log lines from before T5.1 have no prompt_contract; EVAL-LOG.md
-// says so, and says whether their prompt version is contract A's.
-func TestContractCellOldLines(t *testing.T) {
-	a := loop.PromptVersion(contracts.MustGet("A").System)
-	for _, tc := range []struct {
-		e    evalEntry
-		want string
-	}{
-		{evalEntry{PromptContract: "B"}, "`B`"},
-		{evalEntry{PromptVersion: a}, "not recorded (before T5.1); the prompt version is contract A's"},
-		{evalEntry{PromptVersion: "0123"}, "not recorded (before T5.1)"},
-	} {
-		if got := contractCell(tc.e); got != tc.want {
-			t.Errorf("contractCell(%+v) = %q, want %q", tc.e, got, tc.want)
-		}
 	}
 }
 

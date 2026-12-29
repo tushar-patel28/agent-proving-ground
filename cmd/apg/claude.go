@@ -141,7 +141,7 @@ func (a claudeToolAdapter) Execute(ctx context.Context, env agentEnvironment) (t
 		return "", errors.New("Claude Code event journal unavailable")
 	}
 	cfg := claudeConfig(o, tk)
-	tr.ExternalAgent = &trace.ExternalAgent{Name: "claude-code", Auth: cfg.Auth, RequestedModel: cfg.Model, MaxCostUSD: cfg.MaxCostUSD, MaxTurns: cfg.MaxTurns, MaxToolCalls: tk.Limits.MaxSteps,
+	tr.ExternalAgent = &trace.ExternalAgent{Name: "claude-code", Mode: "apg-tools", Auth: cfg.Auth, RequestedModel: cfg.Model, MaxCostUSD: cfg.MaxCostUSD, MaxTurns: cfg.MaxTurns, MaxToolCalls: tk.Limits.MaxSteps,
 		LimitNotes: []string{"max_steps bounds APG tool calls and separately Claude Code turns", "Claude Code enforces an estimated cost cap after responses; it may overshoot and is not a billing guarantee", "the builtin token limit and per-reply token limit are not enforced by this adapter", "task execution is isolated; the Claude Code host process and organization-managed configuration are trusted"}}
 	tr.ExternalAgent.EventsPath = tr.EventsPath
 	agentCtx, cancel := context.WithTimeout(ctx, tk.Limits.Timeout)

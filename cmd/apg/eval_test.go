@@ -227,11 +227,10 @@ func TestEvalEndToEnd(t *testing.T) {
 		}
 	}
 
-	// A second eval appends a line, and EVAL-LOG.md shows both.
+	// A second eval appends a line without generating a Markdown dump.
 	evalOnce()
 	entries, err = readLog(logPath)
-	md, _ := os.ReadFile(filepath.Join(opts.resultsDir, "EVAL-LOG.md"))
-	if err != nil || len(entries) != 2 || strings.Count(string(md), "\n## ") != 2 || !strings.Contains(string(md), "**UNEXPECTED PASS** (review the trace)") {
-		t.Errorf("after two evals: %d entries (%v); EVAL-LOG.md:\n%s", len(entries), err, md)
+	if err != nil || len(entries) != 2 {
+		t.Errorf("after two evals: %d entries (%v)", len(entries), err)
 	}
 }

@@ -5,9 +5,8 @@ package main
 // It is read-only: no model calls, no sandbox, no API key, no files written.
 //
 // Each side is one eval ID, a comma-separated list of eval IDs, or a filter
-// such as contract=A,commit=6d7bafe,set=held-out. Warnings are printed
-// before the tables whenever the sides differ in anything other than the
-// prompt (the intended variable). Different sets or split files are refused
+// such as mode=native,model=sonnet,set=held-out. Warnings identify differences
+// between the sides, including agent mode and model. Different sets or split files are refused
 // unless --force is given. The output has counts, means and deltas only:
 // no significance tests and no conclusions.
 
@@ -27,8 +26,8 @@ import (
 
 const compareUsage = `usage: apg compare <side-a> <side-b> [--force] [--log file] [--traces dir]
   a side is an eval ID, a comma-separated list of eval IDs, or a filter of
-  key=value pairs (keys: set, contract, commit, model), e.g.
-  contract=A,commit=6d7bafe,set=held-out
+  key=value pairs (keys: set, contract, commit, model, agent, mode), e.g.
+  agent=claude-code,mode=native,model=sonnet,set=held-out
   --force compares sides with different sets or split files
   --log is the eval log (default results/eval-log.jsonl)
   a trace is looked up in --traces (default traces/), then evidence/traces/`
@@ -75,7 +74,7 @@ type selector struct {
 }
 
 // filterKeys are the keys a filter may use.
-var filterKeys = map[string]bool{"set": true, "contract": true, "commit": true, "model": true}
+var filterKeys = map[string]bool{"set": true, "contract": true, "commit": true, "model": true, "agent": true, "mode": true}
 
 // A commit in a filter is a hex prefix of at least 7 characters, as git
 // prints short hashes.
@@ -116,7 +115,7 @@ func parseSide(s string) (selector, error) {
 		key, value, _ := strings.Cut(p, "=")
 		switch {
 		case !filterKeys[key]:
-			return sel, fmt.Errorf("side %q: unknown key %q (keys: set, contract, commit, model)", s, key)
+			return sel, fmt.Errorf("side %q: unknown key %q (keys: set, contract, commit, model, agent, mode)", s, key)
 		case value == "":
 			return sel, fmt.Errorf("side %q: %s has no value", s, key)
 		case seen[key]:
@@ -144,12 +143,29 @@ func (sel selector) matches(e evalEntry) bool {
 			ok = strings.HasPrefix(e.GitCommit, v)
 		case "model":
 			ok = e.Model == v
+		case "agent":
+			ok = evalAgent(e) == v
+		case "mode":
+			ok = evalMode(e) == v
 		}
 		if !ok {
 			return false
 		}
 	}
 	return true
+}
+
+func evalAgent(e evalEntry) string {
+	if e.Agent == "" {
+		return "builtin"
+	}
+	return e.Agent
+}
+func evalMode(e evalEntry) string {
+	if e.Mode == "" {
+		return "builtin"
+	}
+	return e.Mode
 }
 
 // selectEvals returns the evals a side names, in eval-log order.
@@ -192,8 +208,11 @@ func selectEvals(entries []evalEntry, sel selector) ([]evalEntry, error) {
 // cmpRow is one eval-log row with what only its trace has.
 type cmpRow struct {
 	evalRow
-	tokens     int64  // input + output tokens (budget.used.total_tokens)
-	truncation string // how tool output was cut, as printed in the header
+	agent       string
+	tokens      int64  // input + output tokens (budget.used.total_tokens)
+	truncation  string // how tool output was cut, as printed in the header
+	tokensKnown bool
+	costKnown   bool
 }
 
 // stats adds up rows: one task on one side, or a group of tasks.
@@ -206,6 +225,8 @@ type stats struct {
 	denied       int
 	tokens       int64
 	cost         float64
+	tokenRuns    int
+	costRuns     int
 }
 
 func (s *stats) add(r cmpRow) {
@@ -227,10 +248,33 @@ func (s *stats) add(r cmpRow) {
 	s.denied += r.Denied
 	s.tokens += r.tokens
 	s.cost += r.CostUSD
+	if r.tokensKnown || r.evalRowAgent() == "builtin" {
+		s.tokenRuns++
+	}
+	if r.costKnown || r.evalRowAgent() == "builtin" {
+		s.costRuns++
+	}
 }
 
-func (s *stats) meanSteps() float64  { return float64(s.steps) / float64(s.runs) }
-func (s *stats) meanTokens() float64 { return float64(s.tokens) / float64(s.runs) }
+func (s *stats) meanSteps() float64 { return float64(s.steps) / float64(s.runs) }
+func (s *stats) meanTokens() float64 {
+	if s.tokenRuns != s.runs {
+		return math.NaN()
+	}
+	return float64(s.tokens) / float64(s.runs)
+}
+func (r cmpRow) evalRowAgent() string {
+	if r.agent == "" {
+		return "builtin"
+	}
+	return r.agent
+}
+func (s *stats) costText() string {
+	if s.costRuns != s.runs {
+		return "n/a"
+	}
+	return fmtCost(s.cost)
+}
 
 // taskInfo is one task on one side.
 type taskInfo struct {
@@ -287,8 +331,18 @@ func loadSide(sel selector, evals []evalEntry, tracesDir string) (*side, error) 
 			var tokens int64
 			var denied int
 			var cost float64
+			var tokensKnown, costKnown bool
 			if tr.Budget != nil {
 				tokens, denied, cost = tr.Budget.Used.TotalTokens, tr.Budget.Used.PolicyViolations, tr.Budget.Used.CostUSD
+				tokensKnown, costKnown = true, true
+			}
+			traceMode := "builtin"
+			if tr.ExternalAgent != nil {
+				cost, costKnown = tr.ExternalAgent.EstimatedCostUSD, tr.ExternalAgent.CostReported
+				traceMode = tr.ExternalAgent.Mode
+				if traceMode == "" {
+					traceMode = "apg-tools"
+				}
 			}
 			switch {
 			case tr.RunID != runID:
@@ -297,13 +351,25 @@ func loadSide(sel selector, evals []evalEntry, tracesDir string) (*side, error) 
 				return nil, fmt.Errorf("%s: task %s, but the eval log says %s", path, tr.TaskID, r.Task)
 			case tr.Verdict != r.Verdict:
 				return nil, fmt.Errorf("%s: verdict %s, but the eval log says %s", path, tr.Verdict, r.Verdict)
+			case traceMode != evalMode(e):
+				return nil, fmt.Errorf("%s: agent mode %s, but the eval log says %s", path, traceMode, evalMode(e))
+			case tr.ExternalAgent != nil && e.Model != "default" && tr.ExternalAgent.RequestedModel != e.Model:
+				return nil, fmt.Errorf("%s: requested model differs from the eval log", path)
+			case tr.ExternalAgent != nil && r.Model != "" && tr.ExternalAgent.Model != r.Model:
+				return nil, fmt.Errorf("%s: reported model differs from the eval log", path)
+			case tr.ExternalAgent != nil && r.CostReported != costKnown:
+				return nil, fmt.Errorf("%s: cost availability differs from the eval log", path)
 			// cost != r.CostUSD compares floats exactly. That is right here:
 			// apg eval copied the trace's float64 into the row, and JSON
 			// writes and reads a float64 back to the same value.
 			case len(tr.Steps) != r.Steps || denied != r.Denied || cost != r.CostUSD:
 				return nil, fmt.Errorf("%s: steps, denied calls or cost differ from the eval log", path)
 			}
-			row := cmpRow{evalRow: r, tokens: tokens, truncation: truncationText(tr.Truncation)}
+			truncation := truncationText(tr.Truncation)
+			if tr.ExternalAgent != nil {
+				truncation = "external tool text (adapter-specific)"
+			}
+			row := cmpRow{evalRow: r, agent: evalAgent(e), tokens: tokens, truncation: truncation, tokensKnown: tokensKnown, costKnown: costKnown}
 			sd.rows = append(sd.rows, row)
 			ti := sd.tasks[r.Task]
 			if ti == nil {
@@ -361,7 +427,11 @@ func short(s string, n int) string {
 var compareFields = []field{
 	{"set", true, evalValues(func(e evalEntry) string { return e.Set })},
 	{"split.json SHA-256", true, evalValues(func(e evalEntry) string { return short(e.SplitSHA256, 12) })},
+	{"agent", false, evalValues(evalAgent)},
+	{"mode", false, evalValues(evalMode)},
 	{"model", false, evalValues(func(e evalEntry) string { return e.Model })},
+	{"authentication", false, evalValues(func(e evalEntry) string { return e.Auth })},
+	{"permissions", false, evalValues(func(e evalEntry) string { return e.Permissions })},
 	{"commit", false, evalValues(func(e evalEntry) string { return short(e.GitCommit, 12) })},
 	{"truncation", false, func(sd *side) []string {
 		var vs []string
@@ -527,10 +597,18 @@ func compareMain(args []string, stdout, stderr io.Writer) int {
 
 // Number formats. Each delta is side b minus side a, from the unrounded
 // values.
-func fmtInt(n int) string        { return fmt.Sprint(n) }
-func fmtDeltaInt(d int) string   { return fmt.Sprintf("%+d", d) }
-func fmtTokens(x float64) string { return commas(int64(math.Round(x))) }
+func fmtInt(n int) string      { return fmt.Sprint(n) }
+func fmtDeltaInt(d int) string { return fmt.Sprintf("%+d", d) }
+func fmtTokens(x float64) string {
+	if math.IsNaN(x) {
+		return "n/a"
+	}
+	return commas(int64(math.Round(x)))
+}
 func fmtDeltaTokens(d float64) string {
+	if math.IsNaN(d) {
+		return "n/a"
+	}
 	n := int64(math.Round(d))
 	if n >= 0 {
 		return "+" + commas(n)
@@ -634,9 +712,14 @@ func statsRows(t cmpTable, a, b *stats, steps int, extra func(t cmpTable)) {
 		delta(func(a, b *stats) string { return fmtDeltaTokens(b.meanTokens() - a.meanTokens()) }))
 	ints("denied calls", func(s *stats) int { return s.denied })
 	t.row("total cost (estimated)",
-		cell(a, func(s *stats) string { return fmtCost(s.cost) }),
-		cell(b, func(s *stats) string { return fmtCost(s.cost) }),
-		delta(func(a, b *stats) string { return fmtDeltaCost(b.cost - a.cost) }))
+		cell(a, func(s *stats) string { return s.costText() }),
+		cell(b, func(s *stats) string { return s.costText() }),
+		delta(func(a, b *stats) string {
+			if a.costRuns != a.runs || b.costRuns != b.runs {
+				return "n/a"
+			}
+			return fmtDeltaCost(b.cost - a.cost)
+		}))
 }
 
 // group is a totals block: the rows of one side whose expected verdict is
@@ -723,7 +806,7 @@ func printCompare(w io.Writer, logPath string, a, b *side, warnings []string) {
 			}
 			t.row(g.rateLabel, ra, rb, d)
 		})
-		if ga != nil && gb != nil {
+		if ga != nil && gb != nil && ga.tokenRuns == ga.runs && gb.tokenRuns == gb.runs {
 			t.row("total tokens", commas(ga.tokens), commas(gb.tokens), fmtDeltaTokens(float64(gb.tokens-ga.tokens)))
 		}
 	}
@@ -731,8 +814,13 @@ func printCompare(w io.Writer, logPath string, a, b *side, warnings []string) {
 	fmt.Fprintln(w)
 	p.line(0, "notes")
 	p.line(2, "delta is b minus a, computed before rounding; pp: percentage points.")
-	p.line(2, "Costs are estimates from list prices (internal/budget), not billed amounts.")
-	p.line(2, "Tokens are input + output per run, from each trace's budget.used.")
+	if evalAgent(a.evals[0]) == "builtin" && evalAgent(b.evals[0]) == "builtin" {
+		p.line(2, "Costs are estimates from list prices (internal/budget), not billed amounts.")
+		p.line(2, "Tokens are input + output per run, from each trace's budget.used.")
+	} else {
+		p.line(2, "Claude Code costs are CLI estimates, not billed amounts; missing estimates show n/a.")
+		p.line(2, "Tokens show n/a without builtin budget records; recorded steps are native tool calls or APG tool calls for Claude Code.")
+	}
 	p.line(2, "No significance test is computed.")
 }
 
@@ -793,9 +881,18 @@ func printSide(p *printer, name string, sd *side) {
 	const pad = "            " // 12 spaces: continuation lines line up under the values
 	p.wrap(2, fmt.Sprintf("%-12s", fmt.Sprintf("evals (%d)", len(ids))), pad, strings.Join(ids, ", "))
 	p.wrap(2, fmt.Sprintf("%-12s", "set"), pad, vals(func(e evalEntry) string { return e.Set }))
+	if evalAgent(sd.evals[0]) != "builtin" {
+		p.wrap(2, fmt.Sprintf("%-12s", "agent"), pad, vals(evalAgent))
+		p.wrap(2, fmt.Sprintf("%-12s", "mode"), pad, vals(evalMode))
+		p.wrap(2, fmt.Sprintf("%-12s", "auth"), pad, vals(func(e evalEntry) string { return e.Auth }))
+	}
 	p.wrap(2, fmt.Sprintf("%-12s", "model"), pad, vals(func(e evalEntry) string { return e.Model }))
-	p.wrap(2, fmt.Sprintf("%-12s", "contract"), pad, contract)
-	p.wrap(2, fmt.Sprintf("%-12s", "prompt"), pad, vals(func(e evalEntry) string { return e.PromptVersion }))
+	if evalAgent(sd.evals[0]) == "builtin" {
+		p.wrap(2, fmt.Sprintf("%-12s", "contract"), pad, contract)
+		p.wrap(2, fmt.Sprintf("%-12s", "prompt"), pad, vals(func(e evalEntry) string { return e.PromptVersion }))
+	} else {
+		p.wrap(2, fmt.Sprintf("%-12s", "prompt"), pad, "Claude Code (per-task prompt hash in each trace)")
+	}
 	p.wrap(2, fmt.Sprintf("%-12s", "commit"), pad, vals(func(e evalEntry) string { return e.GitCommit })+" ("+clean+")")
 	p.wrap(2, fmt.Sprintf("%-12s", "split"), pad, vals(func(e evalEntry) string { return e.SplitSHA256 }))
 	p.wrap(2, fmt.Sprintf("%-12s", "truncation"), pad, strings.Join(truncs, "; "))

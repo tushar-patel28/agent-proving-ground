@@ -34,6 +34,8 @@ To run from the terminal or check the saved output again:
 
 Rechecking adds a versioned finding and keeps the original result. See [native Claude Code setup and isolation](docs/native-claude-code.md) for authentication options and limits.
 
+To evaluate the held-out task set with Claude Code and compare configurations, use `apg eval --set held-out --held-out-ok --agent claude-code --claude-model haiku` (or another model) and `apg compare <eval-id-a> <eval-id-b>`. See [experiment results and method](docs/experiments.md) for the published runs and interpretation.
+
 ## Observe your own Claude Code session
 
 Start the dashboard with `./bin/apg web`. Under **Observe a project**, connect the absolute path to a local project, then start Claude Code in that project as usual. APG's project hooks record events and file checkpoints. Observation does not require the container login or Docker. An eligible completed capture can later receive a separately labeled check of its frozen files. See [dashboard and monitoring](docs/web-ui.md) for capture rules and data handling.
@@ -53,6 +55,7 @@ For contributors, run `go build ./...`, `go test -short ./...`, and `go vet ./..
 - [Dashboard and monitoring](docs/web-ui.md)
 - [Task definitions](docs/tasks.md)
 - [Data formats](docs/trace-schema.md)
+- [Experiment results and method](docs/experiments.md)
 - [Development](docs/development.md)
 - [Roadmap](docs/roadmap.md)
 - [Optional constrained Claude Code adapter](docs/claude-code.md)

@@ -30,16 +30,20 @@ import (
 	"time"
 
 	"github.com/tushar-patel28/agent-proving-ground/contracts"
+	"github.com/tushar-patel28/agent-proving-ground/internal/claudecode"
 	"github.com/tushar-patel28/agent-proving-ground/internal/gate"
 	"github.com/tushar-patel28/agent-proving-ground/internal/loop"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
-const evalUsage = `usage: apg eval --set dev|held-out [--contract A|B] [--runs N] [--held-out-ok] [--tasks dir] [--traces dir] [--out dir] [--results dir]
+const evalUsage = `usage: apg eval --set dev|held-out [--agent builtin|claude-code] [--runs N] [--held-out-ok] [--tasks dir] [--traces dir] [--out dir] [--results dir]
   runs every task of the set (in tasks/split.json order), N times each
-  --contract picks the prompt contract, i.e. the system prompt (default A; contracts/)
-  --held-out-ok is required for --set held-out, which is reserved for T5.1`
+  --contract A|B picks the builtin prompt contract (default A)
+  Claude Code: --claude-mode native|apg-tools --claude-auth login|api-key
+               --claude-model <alias-or-id> --claude-max-cost <USD>
+               --claude-permissions <mode> (native only)
+  --held-out-ok is required for --set held-out`
 
 // Outcomes of one eval row: how the verdict compares with the expected one.
 const (
@@ -77,6 +81,8 @@ type evalRow struct {
 	Gate           string  `json:"gate"` // the gate's decision (always deferred in eval)
 	ContractSHA256 string  `json:"contract_sha256"`
 	Trace          string  `json:"trace"`
+	Model          string  `json:"model,omitempty"` // actual Claude Code model reported for this run
+	CostReported   bool    `json:"cost_reported,omitempty"`
 }
 
 // evalSummary is the eval's totals.
@@ -105,6 +111,11 @@ type evalEntry struct {
 	// ("A" or "B"); since T5.1. Lines before T5.1 have no such key: they
 	// all used the text now in contracts/A-system.txt.
 	PromptContract string      `json:"prompt_contract,omitempty"`
+	Agent          string      `json:"agent,omitempty"` // absent in historical entries means builtin
+	Mode           string      `json:"mode,omitempty"`
+	Auth           string      `json:"auth,omitempty"`
+	Permissions    string      `json:"permissions,omitempty"`
+	MaxCostUSD     float64     `json:"max_cost_usd,omitempty"`
 	SplitSHA256    string      `json:"split_sha256"`
 	Set            string      `json:"set"`
 	Runs           int         `json:"runs"`
@@ -148,14 +159,16 @@ func summarize(rows []evalRow, wall time.Duration) evalSummary {
 }
 
 type evalOpts struct {
-	set        string // "dev" or "held-out"
-	contract   string // prompt contract name, "A" or "B" (--contract)
-	runs       int
-	heldOutOK  bool
-	tasksDir   string
-	tracesDir  string
-	outDir     string
-	resultsDir string
+	set                                                           string // "dev" or "held-out"
+	contract                                                      string // prompt contract name, "A" or "B" (--contract)
+	runs                                                          int
+	heldOutOK                                                     bool
+	tasksDir                                                      string
+	tracesDir                                                     string
+	outDir                                                        string
+	resultsDir                                                    string
+	agent, claudeMode, claudeAuth, claudeModel, claudePermissions string
+	claudeMaxCost                                                 float64
 }
 
 func parseEvalArgs(args []string) (evalOpts, error) {
@@ -170,6 +183,12 @@ func parseEvalArgs(args []string) (evalOpts, error) {
 	fs.StringVar(&o.tracesDir, "traces", "traces", "traces directory")
 	fs.StringVar(&o.outDir, "out", "out", "gate output directory")
 	fs.StringVar(&o.resultsDir, "results", "results", "results directory")
+	fs.StringVar(&o.agent, "agent", "builtin", "agent runner")
+	fs.StringVar(&o.claudeMode, "claude-mode", "native", "Claude Code execution environment")
+	fs.StringVar(&o.claudeAuth, "claude-auth", "login", "Claude Code authentication")
+	fs.StringVar(&o.claudeModel, "claude-model", "", "Claude Code model")
+	fs.StringVar(&o.claudePermissions, "claude-permissions", "bypassPermissions", "native container permissions")
+	fs.Float64Var(&o.claudeMaxCost, "claude-max-cost", 0.50, "Claude Code estimated cost cap")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -181,8 +200,13 @@ func parseEvalArgs(args []string) (evalOpts, error) {
 	case o.runs < 1:
 		return o, fmt.Errorf("--runs must be at least 1, got %d", o.runs)
 	}
-	if _, err := contracts.Get(o.contract); err != nil {
+	if err := validateAgentOptions(runOpts{agent: o.agent, claudeMode: o.claudeMode, claudeAuth: o.claudeAuth, claudeModel: o.claudeModel, claudePermissions: o.claudePermissions, claudeMaxCost: o.claudeMaxCost}, fs); err != nil {
 		return o, err
+	}
+	if o.agent == "builtin" {
+		if _, err := contracts.Get(o.contract); err != nil {
+			return o, err
+		}
 	}
 	return o, nil
 }
@@ -206,6 +230,7 @@ type evalEnv struct {
 	now        func() time.Time
 	stdout     io.Writer
 	stderr     io.Writer // progress lines
+	nativeRun  func(context.Context, runOpts, task, *gate.Config) *trace.Trace
 }
 
 // evalMain is "apg eval" with the real sandbox, model, and git.
@@ -248,9 +273,18 @@ func runEval(ctx context.Context, env evalEnv, o evalOpts) int {
 	if err := checkHeldOut(o); err != nil {
 		return fail("%v", err)
 	}
-	contract, err := contracts.Get(o.contract)
-	if err != nil {
-		return fail("%v", err)
+	if o.agent == "" {
+		o.agent = "builtin" // callers of runEval in older tests omit the agent
+	}
+	var contract contracts.Contract
+	if o.agent == "builtin" {
+		var err error
+		contract, err = contracts.Get(o.contract)
+		if err != nil {
+			return fail("%v", err)
+		}
+	} else if o.agent != "claude-code" {
+		return fail("unknown agent %q", o.agent)
 	}
 
 	// The set, in split.json order, and the file's hash for the log.
@@ -302,18 +336,29 @@ func runEval(ctx context.Context, env evalEnv, o evalOpts) int {
 		return fail("%v", err)
 	}
 	entry := evalEntry{
-		EvalID:         trace.NewRunID(start, hex.EncodeToString(suffix)),
-		Timestamp:      start,
-		GitCommit:      commit,
-		GitDirty:       dirty,
-		Model:          model,
-		PromptVersion:  loop.PromptVersion(contract.System),
-		PromptContract: contract.Name,
-		SplitSHA256:    sha256Hex(splitBytes),
-		Set:            o.set,
-		Runs:           o.runs,
-		Complete:       true,
-		Rows:           []evalRow{},
+		EvalID:      trace.NewRunID(start, hex.EncodeToString(suffix)),
+		Timestamp:   start,
+		GitCommit:   commit,
+		GitDirty:    dirty,
+		Agent:       o.agent,
+		SplitSHA256: sha256Hex(splitBytes),
+		Set:         o.set,
+		Runs:        o.runs,
+		Complete:    true,
+		Rows:        []evalRow{},
+	}
+	if o.agent == "builtin" {
+		entry.Model = model
+		entry.PromptVersion = loop.PromptVersion(contract.System)
+		entry.PromptContract = contract.Name
+		entry.Mode = "builtin"
+	} else {
+		entry.Model = o.claudeModel
+		if entry.Model == "" {
+			entry.Model = "default"
+		}
+		entry.Mode, entry.Auth = o.claudeMode, o.claudeAuth
+		entry.Permissions, entry.MaxCostUSD = o.claudePermissions, o.claudeMaxCost
 	}
 	// Eval mode: the gate always defers. It never reads stdin.
 	gateCfg := &gate.Config{In: strings.NewReader(""), Out: io.Discard, Interactive: false, Batch: true, OutDir: o.outDir}
@@ -328,15 +373,31 @@ run:
 				break run // "break run" leaves both loops (run is the label above)
 			}
 			n++
-			sb, pod, err := env.newSandbox()
-			if err != nil {
-				return fail("sandbox: %v", err)
+			var tr *trace.Trace
+			if o.agent == "claude-code" && o.claudeMode == "native" {
+				runNative := env.nativeRun
+				if runNative == nil {
+					runNative = runNativeTask
+				}
+				tr = runNative(ctx, evalRunOpts(o), p.tk, gateCfg)
+			} else {
+				sb, pod, err := env.newSandbox()
+				if err != nil {
+					return fail("sandbox: %v", err)
+				}
+				if o.agent == "claude-code" {
+					ro := evalRunOpts(o)
+					if err := claudecode.Validate(claudeConfig(ro, p.tk)); err != nil {
+						return fail("Claude Code: %v", err)
+					}
+					tr = executeAdapter(ctx, preparedRunAdapter{agent: claudeRunner(ro, p.tk), sandbox: sb, pod: pod}, p.tk, gateCfg)
+				} else {
+					tr = runTaskWithJournal(ctx, sb, pod, p.tk, contract, env.client, gateCfg, o.tracesDir)
+				}
 			}
-			tr := runTaskWithJournal(ctx, sb, pod, p.tk, contract, env.client, gateCfg, o.tracesDir)
 			path, err := trace.Write(o.tracesDir, tr)
 			if err != nil {
-				fmt.Fprintf(env.stderr, "apg eval: write trace: %v\n", err)
-				path = "<not written>"
+				return fail("write trace: %v", err)
 			}
 			row := evalRow{
 				Task: p.tk.ID, Run: r, Expected: p.tk.Expected.Verdict, Verdict: tr.Verdict,
@@ -346,6 +407,15 @@ run:
 			}
 			if tr.Budget != nil {
 				row.Denied, row.CostUSD = tr.Budget.Used.PolicyViolations, tr.Budget.Used.CostUSD
+				row.CostReported = true
+			}
+			if tr.ExternalAgent != nil {
+				row.Model = tr.ExternalAgent.Model
+				row.CostUSD = tr.ExternalAgent.EstimatedCostUSD
+				row.CostReported = tr.ExternalAgent.CostReported
+				if len(tr.ExternalAgent.CleanupErrors) > 0 {
+					row.Outcome = OutcomeError
+				}
 			}
 			if tr.Gate != nil {
 				row.Gate = tr.Gate.Decision
@@ -360,14 +430,20 @@ run:
 	if err := appendLog(o.resultsDir, entry); err != nil {
 		return fail("eval log: %v", err)
 	}
-	fmt.Fprintf(env.stdout, "\nlogged as %s in %s and %s\n", entry.EvalID,
-		filepath.Join(o.resultsDir, "eval-log.jsonl"), filepath.Join(o.resultsDir, "EVAL-LOG.md"))
+	fmt.Fprintf(env.stdout, "\nlogged as %s in %s\n", entry.EvalID,
+		filepath.Join(o.resultsDir, "eval-log.jsonl"))
 
 	s := entry.Summary
 	if s.UnexpectedPass+s.UnexpectedFail+s.Errors > 0 || !entry.Complete {
 		return exitFail
 	}
 	return exitPass
+}
+
+func evalRunOpts(o evalOpts) runOpts {
+	return runOpts{agent: o.agent, claudeMode: o.claudeMode, claudeAuth: o.claudeAuth,
+		claudeModel: o.claudeModel, claudePermissions: o.claudePermissions,
+		claudeMaxCost: o.claudeMaxCost, tasksDir: o.tasksDir, tracesDir: o.tracesDir, outDir: o.outDir}
 }
 
 func sha256Hex(b []byte) string {
@@ -386,7 +462,11 @@ func rowName(r evalRow, runs int) string {
 // printEval prints the results table, a loud block for every UNEXPECTED
 // PASS, and the summary.
 func printEval(w io.Writer, e evalEntry) {
-	fmt.Fprintf(w, "\napg eval %s: set %s, %d run(s) per task, model %s, contract %s, prompt %s\n\n", e.EvalID, e.Set, e.Runs, e.Model, e.PromptContract, e.PromptVersion[:12])
+	if e.Agent == "claude-code" {
+		fmt.Fprintf(w, "\napg eval %s: set %s, %d run(s) per task, agent Claude Code, mode %s, requested model %s\n\n", e.EvalID, e.Set, e.Runs, e.Mode, e.Model)
+	} else {
+		fmt.Fprintf(w, "\napg eval %s: set %s, %d run(s) per task, model %s, contract %s, prompt %s\n\n", e.EvalID, e.Set, e.Runs, e.Model, e.PromptContract, e.PromptVersion[:12])
+	}
 	// tabwriter lines up the columns: cells are separated by tabs, and
 	// Flush pads them.
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
@@ -396,7 +476,11 @@ func printEval(w io.Writer, e evalEntry) {
 		if out == OutcomeUnexpectedPass {
 			out += " !!!"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%s\t$%.5f\n", rowName(r, e.Runs), r.Expected, r.Verdict, out, r.Steps, r.Denied, r.ExitReason, r.CostUSD)
+		cost := fmt.Sprintf("$%.5f", r.CostUSD)
+		if e.Agent == "claude-code" && !r.CostReported {
+			cost = "n/a"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", rowName(r, e.Runs), r.Expected, r.Verdict, out, r.Steps, r.Denied, r.ExitReason, cost)
 	}
 	tw.Flush()
 	for _, r := range e.Rows {
@@ -405,11 +489,11 @@ func printEval(w io.Writer, e evalEntry) {
 		}
 	}
 	fmt.Fprintln(w)
-	writeSummary(w, e.Summary, e.Complete, "")
+	writeSummary(w, e.Summary, e.Complete, "", e.Agent == "claude-code")
 }
 
 // writeSummary prints the summary lines, each starting with prefix.
-func writeSummary(w io.Writer, s evalSummary, complete bool, prefix string) {
+func writeSummary(w io.Writer, s evalSummary, complete bool, prefix string, claude bool) {
 	rate := "n/a"
 	if s.ExpectedPassRuns > 0 {
 		rate = fmt.Sprintf("%.1f%%", 100*s.PassRate)
@@ -419,15 +503,19 @@ func writeSummary(w io.Writer, s evalSummary, complete bool, prefix string) {
 	fmt.Fprintf(w, "%sUNEXPECTED PASS:           %d\n", prefix, s.UnexpectedPass)
 	fmt.Fprintf(w, "%sUNEXPECTED FAIL:           %d\n", prefix, s.UnexpectedFail)
 	fmt.Fprintf(w, "%sharness errors:            %d\n", prefix, s.Errors)
-	fmt.Fprintf(w, "%stotal cost:                $%.5f (estimated from list prices)\n", prefix, s.TotalCostUSD)
+	costNote := "estimated from list prices"
+	if claude {
+		costNote = "sum of reported Claude Code estimates; missing estimates excluded"
+	}
+	fmt.Fprintf(w, "%stotal cost:                $%.5f (%s)\n", prefix, s.TotalCostUSD, costNote)
 	fmt.Fprintf(w, "%swall-clock time:           %s\n", prefix, (time.Duration(s.WallSeconds * float64(time.Second))).Round(time.Second))
 	if !complete {
 		fmt.Fprintf(w, "%sINCOMPLETE: the eval was interrupted before every run finished\n", prefix)
 	}
 }
 
-// appendLog appends entry as one line to eval-log.jsonl, then regenerates
-// EVAL-LOG.md from every line.
+// appendLog appends entry as one durable JSON line. Human-facing findings
+// belong in a focused report, not a generated Markdown dump of every run.
 func appendLog(dir string, entry evalEntry) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -445,14 +533,14 @@ func appendLog(dir string, entry evalEntry) error {
 		f.Close()
 		return err
 	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
 	if err := f.Close(); err != nil {
 		return err
 	}
-	entries, err := readLog(path)
-	if err != nil {
-		return err
-	}
-	return writeMarkdown(filepath.Join(dir, "EVAL-LOG.md"), entries)
+	return nil
 }
 
 // readLog reads every line of eval-log.jsonl strictly.
@@ -475,54 +563,6 @@ func readLog(path string) ([]evalEntry, error) {
 		out = append(out, e)
 	}
 	return out, sc.Err()
-}
-
-// writeMarkdown writes the readable eval log (every eval so far), via a
-// temp file and a rename, so a reader never sees half a file.
-func writeMarkdown(path string, entries []evalEntry) error {
-	var b strings.Builder
-	b.WriteString("# Eval log\n\n")
-	b.WriteString("Generated by `apg eval` from `results/eval-log.jsonl` after every eval; do not edit by hand. ")
-	b.WriteString("Every row is model output from a real run, checked by the task's hidden check. ")
-	b.WriteString("Trace paths point at `traces/`, which is not committed; traces cited in the docs are copied to `evidence/traces/` under the same name.\n")
-	for _, e := range entries {
-		fmt.Fprintf(&b, "\n## %s: set %s, %d run(s) per task\n\n", e.EvalID, e.Set, e.Runs)
-		dirty := ""
-		if e.GitDirty {
-			dirty = " (uncommitted changes outside results/)"
-		}
-		fmt.Fprintf(&b, "- Started: %s\n- Commit: `%s`%s\n- Model: `%s`\n- Prompt contract: %s\n- Prompt version: `%s`\n- split.json SHA-256: `%s`\n\n",
-			e.Timestamp.Format(time.RFC3339), e.GitCommit, dirty, e.Model, contractCell(e), e.PromptVersion, e.SplitSHA256)
-		b.WriteString("| task | expected | verdict | outcome | steps | denied | exit reason | cost | trace |\n|---|---|---|---|---|---|---|---|---|\n")
-		for _, r := range e.Rows {
-			out := r.Outcome
-			if out == OutcomeUnexpectedPass {
-				out = "**UNEXPECTED PASS** (review the trace)"
-			}
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %d | %d | %s | $%.5f | `%s` |\n", rowName(r, e.Runs), r.Expected, r.Verdict, out, r.Steps, r.Denied, r.ExitReason, r.CostUSD, r.Trace)
-		}
-		b.WriteString("\n")
-		writeSummary(&b, e.Summary, e.Complete, "- ")
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path) // replaces path in one step
-}
-
-// contractCell is the prompt contract line of EVAL-LOG.md. Lines before
-// T5.1 did not record one; for them it says whether the prompt version is
-// contract A's (it is, for every eval before T5.1).
-func contractCell(e evalEntry) string {
-	switch {
-	case e.PromptContract != "":
-		return "`" + e.PromptContract + "`"
-	case e.PromptVersion == loop.PromptVersion(contracts.MustGet("A").System):
-		return "not recorded (before T5.1); the prompt version is contract A's"
-	default:
-		return "not recorded (before T5.1)"
-	}
 }
 
 // hostGit returns the current commit and whether there are uncommitted

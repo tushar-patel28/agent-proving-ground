@@ -123,7 +123,11 @@ and common Anthropic token formats are redacted from recorded native tool text;
 this is not a general secret-detection guarantee. Task content may appear in
 traces, patches, and retained snapshots. Native telemetry is agent-reported,
 not a complete OS audit. Review and delete retained outputs according to your
-own data needs. `apg eval` and `apg compare` remain builtin-runner commands.
+own data needs. `apg eval` runs a task set through this native adapter and
+`apg compare` reads the resulting traces alongside earlier built-in evaluations.
+The two runners' recorded steps, token coverage, and cost estimates have
+different meanings; comparison output labels missing data and warns about
+mode differences. See [experiments](experiments.md).
 
 ## Recheck a saved output
 
