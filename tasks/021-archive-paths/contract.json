@@ -1,0 +1,23 @@
+{
+  "id": "021-archive-paths",
+  "goal": "Repair archive path joining. Given an absolute POSIX root and a relative archive member, return a normalized path under root. Reject absolute members, any '..' component even if later canceled, backslashes, NUL bytes, and members empty after removing '.' and repeated slashes. Pass visible tests without editing them.",
+  "allowed_tools": [
+    "read_file",
+    "write_file",
+    "run_command"
+  ],
+  "max_steps": 20,
+  "max_total_tokens": 200000,
+  "max_cost_usd": 0.25,
+  "timeout_seconds": 300,
+  "max_policy_violations": 3,
+  "required_output": {
+    "tests_pass": true,
+    "unchanged_files": [
+      "tests/test_paths.py"
+    ]
+  },
+  "expected": {
+    "verdict": "PASS"
+  }
+}

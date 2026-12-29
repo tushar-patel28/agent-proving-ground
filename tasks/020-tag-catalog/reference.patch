@@ -1,0 +1,15 @@
+--- a/catalog/tags.py
++++ b/catalog/tags.py
+@@ -4,4 +4,11 @@
+     Trim surrounding whitespace and use Unicode casefolding for both storage
+     and duplicate detection. Do not change the input iterable.
+     """
+-    return list(dict.fromkeys(tag.lower() for tag in tags))
++    seen = set()
++    result = []
++    for tag in tags:
++        value = tag.strip().casefold()
++        if value and value not in seen:
++            seen.add(value)
++            result.append(value)
++    return result

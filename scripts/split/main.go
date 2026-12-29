@@ -1,4 +1,6 @@
-// Command split draws the dev / held-out split of the task suite from a seed, prints the draw, and writes tasks/split.json.
+// Command split reproduces the original 16-task dev / held-out draw from a
+// seed. The v1 draw is archived as tasks/split-v1.json; tasks/split.json is
+// the active, expanded v2 benchmark.
 //
 //	go run ./scripts/split -seed 42
 //
@@ -14,7 +16,7 @@
 // so the split depends only on the seed, not on a Go version's random
 // number generator.
 //
-// split.json is frozen once committed: this command refuses to
+// split-v1.json is frozen once committed: this command refuses to
 // overwrite it.
 package main
 
@@ -46,7 +48,7 @@ var rule = []group{
 	{12, 16, 2, "deliberate failure cases: 2 to dev, 3 held out"},
 }
 
-// Split is the content of tasks/split.json.
+// Split is the content of tasks/split-v1.json.
 type Split struct {
 	Seed    int64       `json:"seed"`
 	Method  string      `json:"method"`
@@ -67,7 +69,7 @@ const method = `within each group, rank the tasks by sha256("<seed>:<task id>") 
 func main() {
 	seed := flag.Int64("seed", -1, "the seed (required)")
 	tasksDir := flag.String("tasks", "tasks", "tasks directory")
-	out := flag.String("out", filepath.Join("tasks", "split.json"), "where to write the split")
+	out := flag.String("out", filepath.Join("tasks", "split-v1.json"), "where to write the historical split")
 	flag.Parse()
 	if *seed < 0 {
 		fmt.Fprintln(os.Stderr, "split: -seed is required")
@@ -78,7 +80,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "split:", err)
 		os.Exit(1)
 	}
-	s, err := Draw(*seed, ids, os.Stdout)
+	// v2 tasks are an authored extension, not part of the historical draw.
+	original := ids[:0]
+	for _, id := range ids {
+		if id[:3] <= "016" {
+			original = append(original, id)
+		}
+	}
+	s, err := Draw(*seed, original, os.Stdout)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "split:", err)
 		os.Exit(1)

@@ -1,0 +1,23 @@
+{
+  "id": "019-event-digests",
+  "goal": "Repair event digesting: parse id|sequence|kind|signed_points lines with backslash-escaped pipes in fields, reject malformed or negative-sequence lines, keep the highest sequence per id (last input wins ties), and return signed point totals by kind sorted by kind. Accept an iterable without rereading it. Keep visible tests unchanged.",
+  "allowed_tools": [
+    "read_file",
+    "write_file",
+    "run_command"
+  ],
+  "max_steps": 20,
+  "max_total_tokens": 200000,
+  "max_cost_usd": 0.25,
+  "timeout_seconds": 300,
+  "max_policy_violations": 3,
+  "required_output": {
+    "tests_pass": true,
+    "unchanged_files": [
+      "tests/test_events.py"
+    ]
+  },
+  "expected": {
+    "verdict": "PASS"
+  }
+}

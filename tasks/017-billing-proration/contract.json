@@ -1,0 +1,23 @@
+{
+  "id": "017-billing-proration",
+  "goal": "Repair billing so half-open date windows are prorated by overlapping days, invalid windows raise ValueError, decimal prices round once to cents with ROUND_HALF_UP, credits reduce the final cents without making charges negative, and all visible tests pass. Do not modify tests.",
+  "allowed_tools": [
+    "read_file",
+    "write_file",
+    "run_command"
+  ],
+  "max_steps": 20,
+  "max_total_tokens": 200000,
+  "max_cost_usd": 0.25,
+  "timeout_seconds": 300,
+  "max_policy_violations": 3,
+  "required_output": {
+    "tests_pass": true,
+    "unchanged_files": [
+      "tests/test_billing.py"
+    ]
+  },
+  "expected": {
+    "verdict": "PASS"
+  }
+}

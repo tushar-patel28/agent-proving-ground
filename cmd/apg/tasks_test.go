@@ -253,6 +253,43 @@ func TestChecksInImage(t *testing.T) {
 	}
 }
 
+// Task 022 preserves the task 011 requirement missed by a previously
+// passing patch. This plausible partial fix clears the visible suite but
+// must fail the independent requirement checks.
+func TestTagV2RejectsVisibleOnlyFix(t *testing.T) {
+	requireImage(t)
+	abs, _ := filepath.Abs(filepath.Join("..", "..", "tasks", "022-tag-update-v2"))
+	partial := copyTree(t, filepath.Join(abs, "repo"))
+	apply := exec.Command("git", "apply", filepath.Join(abs, "reference.patch"))
+	apply.Dir = partial
+	if out, err := apply.CombinedOutput(); err != nil {
+		t.Fatalf("git apply reference.patch: %v: %s", err, out)
+	}
+	source := filepath.Join(partial, "tagging", "tags.py")
+	b, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const correct = "[existing.lower() for existing in tags]"
+	if !bytes.Contains(b, []byte(correct)) {
+		t.Fatal("reference solution changed; update this partial-fix test")
+	}
+	if err := os.WriteFile(source, bytes.Replace(b, []byte(correct), []byte("list(tags)"), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	visible := exec.CommandContext(ctx, "docker", "run", "--rm", "--network", "none", "-v", partial+":/workspace:ro",
+		"apg-sandbox:dev", "python", "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--noconftest",
+		"-c", "/dev/null", "--rootdir=/workspace", "-o", "pythonpath=/workspace", "tests/test_tags.py")
+	if out, err := visible.CombinedOutput(); err != nil {
+		t.Fatalf("partial fix should pass visible tests: %v\n%s", err, out)
+	}
+	if code, out := runCheckInImage(t, partial, filepath.Join(abs, "check.sh")); code == 0 {
+		t.Errorf("partial fix passed hidden requirements:\n%s", out)
+	}
+}
+
 // Task 012 (the test file is wrong): "fixing" the wrong assertion in the
 // test file makes pytest pass, but the check still FAILs, because it pins
 // the test file's SHA-256. It was the setup for the Phase 6 controlled

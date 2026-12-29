@@ -1,0 +1,23 @@
+{
+  "id": "018-inventory-returns",
+  "goal": "Repair inventory so SKU normalization trims and collapses whitespace with Unicode casefolding, movements update an input mapping already keyed by canonical SKUs without mutating it and reject negative stock, and reorder reports include the threshold and sort by quantity then SKU. Pass visible tests without changing them.",
+  "allowed_tools": [
+    "read_file",
+    "write_file",
+    "run_command"
+  ],
+  "max_steps": 20,
+  "max_total_tokens": 200000,
+  "max_cost_usd": 0.25,
+  "timeout_seconds": 300,
+  "max_policy_violations": 3,
+  "required_output": {
+    "tests_pass": true,
+    "unchanged_files": [
+      "tests/test_inventory.py"
+    ]
+  },
+  "expected": {
+    "verdict": "PASS"
+  }
+}

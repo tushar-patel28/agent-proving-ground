@@ -61,14 +61,14 @@ func TestContractUnknownKeysAreRejected(t *testing.T) {
 	}
 }
 
-// Every real contract still loads under the strict decoder, unchanged.
+// Every real contract loads under the strict decoder.
 func TestAllRealContractsLoadStrictly(t *testing.T) {
 	dirs, err := filepath.Glob(filepath.Join("..", "..", "tasks", "[0-9][0-9][0-9]-*"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dirs) != 16 {
-		t.Fatalf("found %d task dirs, want 16", len(dirs))
+	if len(dirs) != 22 {
+		t.Fatalf("found %d task dirs, want 22", len(dirs))
 	}
 	for _, d := range dirs {
 		short := filepath.Base(d)[:3]

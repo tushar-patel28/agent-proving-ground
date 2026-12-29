@@ -1,0 +1,15 @@
+--- a/archive/paths.py
++++ b/archive/paths.py
+@@ -8,4 +8,11 @@
+     Reject absolute members, any '..' component, backslashes, NUL bytes,
+     and an empty normalized member.
+     """
+-    return posixpath.normpath(posixpath.join(root, member))
++    if not posixpath.isabs(root):
++        raise ValueError("root must be absolute")
++    if member.startswith("/") or "\\" in member or "\x00" in member:
++        raise ValueError("unsafe archive member")
++    parts = [part for part in member.split("/") if part not in ("", ".")]
++    if not parts or ".." in parts:
++        raise ValueError("unsafe archive member")
++    return posixpath.join(posixpath.normpath(root), *parts)

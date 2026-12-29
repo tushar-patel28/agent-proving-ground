@@ -1,0 +1,48 @@
+--- a/events/parse.py
++++ b/events/parse.py
+@@ -1,8 +1,17 @@
++import csv
++
++
+ def parse_line(line: str) -> tuple[str, int, str, int]:
+     """Parse id|nonnegative_sequence|kind|signed_points.
+ 
+     A backslash escapes a pipe inside a field. Empty id or kind and malformed
+     fields raise ValueError.
+     """
+-    event_id, seq, kind, points = line.strip().split("|")
+-    return event_id, int(seq), kind, int(points)
++    fields = next(csv.reader([line.rstrip("\n")], delimiter="|", escapechar="\\", quoting=csv.QUOTE_NONE))
++    if len(fields) != 4 or not fields[0] or not fields[2]:
++        raise ValueError("invalid event")
++    event_id, seq_text, kind, points_text = fields
++    seq, points = int(seq_text), int(points_text)
++    if seq < 0:
++        raise ValueError("negative sequence")
++    return event_id, seq, kind, points
+--- a/events/reduce.py
++++ b/events/reduce.py
+@@ -6,5 +6,7 @@
+     latest = {}
+     for line in lines:
+         event = parse_line(line)
+-        latest.setdefault(event[0], event)
++        old = latest.get(event[0])
++        if old is None or event[1] >= old[1]:
++            latest[event[0]] = event
+     return latest
+--- a/events/report.py
++++ b/events/report.py
+@@ -1,10 +1,9 @@
+-from events.parse import parse_line
++from events.reduce import latest_by_id
+ 
+ 
+ def summarize(lines) -> list[tuple[str, int]]:
+     """Sum points of retained events by kind and sort by kind."""
+     totals = {}
+-    for line in lines:
+-        _, _, kind, points = parse_line(line)
++    for _, _, kind, points in latest_by_id(lines).values():
+         totals[kind] = totals.get(kind, 0) + points
+     return sorted(totals.items())

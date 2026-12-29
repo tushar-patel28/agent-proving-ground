@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"os"
@@ -10,14 +12,13 @@ import (
 	"testing"
 )
 
-// The committed tasks/split.json is exactly what the rule and its seed
-// give for the current task directories: anyone can redraw it and get the
-// same split.
+// The archived v1 split remains reproducible from its seed and original
+// sixteen task directories, even as the active benchmark grows.
 func TestSplitFileMatchesDraw(t *testing.T) {
-	path := filepath.Join("..", "..", "tasks", "split.json")
+	path := filepath.Join("..", "..", "tasks", "split-v1.json")
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		t.Skip("tasks/split.json not drawn yet")
+		t.Skip("tasks/split-v1.json not drawn yet")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -32,12 +33,19 @@ func TestSplitFileMatchesDraw(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	original := ids[:0]
+	for _, id := range ids {
+		if id[:3] <= "016" {
+			original = append(original, id)
+		}
+	}
+	ids = original
 	want, err := Draw(got.Seed, ids, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("split.json does not match the draw for seed %d:\n got %+v\nwant %+v", got.Seed, got, want)
+		t.Errorf("split-v1.json does not match the draw for seed %d:\n got %+v\nwant %+v", got.Seed, got, want)
 	}
 	// Every task is in exactly one of dev and held_out.
 	seen := map[string]int{}
@@ -48,6 +56,56 @@ func TestSplitFileMatchesDraw(t *testing.T) {
 		if seen[id] != 1 {
 			t.Errorf("task %s appears %d times", id, seen[id])
 		}
+	}
+}
+
+func TestV2ExtendsV1WithoutRelabeling(t *testing.T) {
+	root := filepath.Join("..", "..", "tasks")
+	old, err := os.ReadFile(filepath.Join(root, "split-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := os.ReadFile(filepath.Join(root, "split.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v1 Split
+	var v2 struct {
+		Version int      `json:"version"`
+		BasedOn string   `json:"based_on"`
+		BaseSHA string   `json:"base_split_sha256"`
+		Dev     []string `json:"dev"`
+		HeldOut []string `json:"held_out"`
+	}
+	if err := json.Unmarshal(old, &v1); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(current, &v2); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(old)
+	if v2.Version != 2 || v2.BasedOn != "split-v1.json" || v2.BaseSHA != hex.EncodeToString(sum[:]) {
+		t.Errorf("v2 does not identify its frozen base: %+v", v2)
+	}
+	if !reflect.DeepEqual(v2.Dev, v1.Dev) || len(v2.HeldOut) != len(v1.HeldOut)+6 ||
+		!reflect.DeepEqual(v2.HeldOut[:len(v1.HeldOut)], v1.HeldOut) {
+		t.Fatal("v2 changed the historical task assignment")
+	}
+	ids, err := taskIDs(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, id := range append(append([]string{}, v2.Dev...), v2.HeldOut...) {
+		seen[id]++
+	}
+	for _, id := range ids {
+		if seen[id] != 1 {
+			t.Errorf("task %s appears %d times in v2", id, seen[id])
+		}
+	}
+	if len(seen) != len(ids) {
+		t.Errorf("v2 lists %d tasks but found %d directories", len(seen), len(ids))
 	}
 }
 
