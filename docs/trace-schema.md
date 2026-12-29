@@ -15,7 +15,7 @@ These directories are local and ignored by Git. Treat them as potentially sensit
 
 ## Controlled trace
 
-The final trace uses `schema_version: 1` and records the run and task IDs, start and end times, exit reason, verdict, deciding check, check runs, commands, agent steps, and patch review gate. Optional `external_agent` fields identify Claude Code mode, configuration, image IDs, reported tool calls, usage estimates, and errors. `events_path` points to the incremental journal when present. Built-in loop budget and prompt fields apply to built-in runs; Claude Code metrics live under `external_agent` and have different meanings.
+The final trace uses `schema_version: 1` and records the run and task IDs, start and end times, exit reason, verdict, deciding check, check runs, commands, agent steps, and patch review gate. Optional `external_agent` fields identify the external CLI, configuration, image IDs, reported items, available usage, and errors. Codex reports token usage but no cost estimate; Claude Code reports a cost estimate but no comparable token total. `events_path` points to the incremental journal when present. Built-in loop budget and prompt fields apply to built-in runs; external metrics live under `external_agent` and have different meanings.
 
 `trace.Decode` strictly validates the schema. Older v0 course traces remain in `evidence/traces/`; `apg show` displays only their header. The current schema does not turn an observed session into a controlled trace.
 

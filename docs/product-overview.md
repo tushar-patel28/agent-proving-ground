@@ -1,16 +1,17 @@
 # APG today
 
 Agent Proving Ground is a local workbench for controlled coding-agent experiments
-and observation of sessions launched elsewhere. Claude Code is the first external
-agent. The two modes deliberately produce different kinds of evidence.
+and observation of sessions launched elsewhere. Claude Code and Codex CLI can
+run controlled tasks; observation currently covers Claude Code. The two modes
+produce different kinds of evidence.
 
 ## Controlled experiments
 
-APG starts a task in a fresh Claude Code container. Claude Code keeps its native
+APG starts a task in a fresh container for the selected CLI. The agent keeps its native
 tools and works in the task workspace. When it finishes or reaches a limit, APG
 freezes and exports the workspace. A separate container receives the snapshot
 and runs the task's checker without the agent's login, processes, or network.
-APG records a PASS/FAIL result, tool observations, image IDs, check results, and
+APG records a PASS/FAIL result, the CLI's reported items, image IDs, check results, and
 a patch. The patch is saved for review; APG does not apply it to this repository.
 
 The task set is made of small synthetic Python projects. A PASS means the
@@ -18,8 +19,7 @@ configured check passed on the exported snapshot. It is not a general judgment
 of code quality or proof that every requirement was met. APG retains the frozen
 output and versioned evaluation findings so a later checker can assess the same
 files without changing the original result. See the
-[native runner guide](native-claude-code.md) for setup, isolation boundaries,
-limits, and validation evidence.
+[Claude Code](native-claude-code.md) and [Codex CLI](native-codex.md) guides for setup, evidence, and limits.
 
 ## Observed sessions
 

@@ -1,7 +1,7 @@
 # Local web UI
 
-The web UI runs on your computer and starts Claude Code native-container
-experiments using your container Claude Code login. It shows live native tool
+The web UI runs on your computer and starts Claude Code or Codex CLI native-container
+experiments using the selected agent's dedicated container login. It shows live reported
 activity, the exported patch, and the result from APG's separate evaluator.
 It can also observe Claude Code sessions you start in connected local projects.
 
@@ -12,13 +12,13 @@ go build -o bin/apg ./cmd/apg
 ./bin/apg web
 ```
 
-Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose a task and
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose an agent and task and
 select **Start experiment**. You can leave the page open while the run finishes.
-Controlled experiments require the [native Claude Code setup](native-claude-code.md#setup-and-claude-code-login)
+Controlled experiments require the [native Claude Code setup](native-claude-code.md#setup-and-claude-code-login) or [Codex CLI setup](native-codex.md#setup)
 and Docker Desktop. Connecting a project for observation does not require
 those containers or the APG container login.
 Recent native runs already stored under `traces/` appear in the sidebar. The
-**Activity** tab shows observed Claude Code tool calls and results; **Changes**
+**Activity** tab shows the selected CLI's reported items and results; **Changes**
 shows the pending patch; **Evaluation** shows the independent checker outcome.
 Experiment jobs are saved under `traces/jobs/` as they start, receive a run ID,
 and finish. Restarting APG keeps completed jobs and their links to traces,
@@ -77,8 +77,8 @@ without review.
 
 The server binds only to `127.0.0.1` and accepts experiment requests only from
 its own page. It runs one experiment at a time. Stop it with Ctrl-C. The login
-remains in the `apg-claude-login` Docker volume, and the page never requests or
-displays credentials. The cost field is Claude Code's estimated USD cap, which
+remains in the selected agent's dedicated Docker volume, and the page never requests or
+displays credentials. The cost field applies only to Claude Code and is its estimated USD cap, which
 can overshoot and is not a billing guarantee. APG saves a pending patch for
 review; starting a run does not apply it to this repository.
 

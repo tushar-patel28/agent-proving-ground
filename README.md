@@ -1,10 +1,10 @@
 # Agent Proving Ground
 
-Agent Proving Ground (APG) is a local workbench for studying coding agents. The v1.2 release supports Claude Code in two ways:
+Agent Proving Ground (APG) is a local workbench for studying coding agents. Controlled experiments support Claude Code and Codex CLI; local observation currently supports Claude Code.
 
 | Mode | What APG records | What the result means |
 | --- | --- | --- |
-| Controlled experiment | Native tool activity, a frozen workspace, a patch, and an independent check in a separate container. | PASS or FAIL for the selected task's checker. |
+| Controlled experiment | CLI-reported activity, a frozen workspace, a patch, and an independent check in a separate container. | PASS or FAIL for the selected task's checker. |
 | Observed session | Hooks from Claude Code in a connected local project, a tool timeline, and a frozen tracked-file diff. | Evidence of activity during the session; observation alone has no verdict. |
 
 APG also includes a built-in agent loop and a constrained Claude Code adapter for earlier experiments. The native container mode is the main controlled workflow.
@@ -24,23 +24,26 @@ docker build -t apg-egress:dev sandbox/egress/
 
 `claude-login` signs in to Claude Code inside APG's dedicated container using your own account. Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/), choose a task, and select **Start experiment**. Inspect **Activity**, **Changes**, and **Evaluation** when it finishes. APG saves a patch for review; it does not apply it to your project.
 
+To select Codex CLI instead, build its [agent and proxy images](docs/native-codex.md), run `./bin/apg codex-login` in a terminal, and choose **Codex CLI** in the dashboard. Codex reports item events and token usage; its CLI does not report a cost estimate or enforce APG's turn and cost limits.
+
 To run from the terminal or check the saved output again:
 
 ```sh
 ./bin/apg run 001 --agent claude-code
+./bin/apg run 001 --agent codex
 ./bin/apg show <run-id>
 ./bin/apg recheck <run-id> --check path/to/check.sh
 ```
 
 Rechecking adds a versioned finding and keeps the original result. See [native Claude Code setup and isolation](docs/native-claude-code.md) for authentication options and limits.
 
-To evaluate the current v2 held-out task set with Claude Code and compare configurations, use `apg eval --set held-out --held-out-ok --agent claude-code --claude-model haiku` (or another model) and `apg compare <eval-id-a> <eval-id-b>`. See [task definitions and versioning](docs/tasks.md) for the 22-task benchmark. The [published results](docs/experiments.md) cover the original seven-task v1 held-out set.
+To evaluate the current v2 task set across agents, run `apg eval --set dev --agent codex` and `apg eval --set dev --agent claude-code`, then `apg compare <eval-id-a> <eval-id-b>`. Use `--set held-out --held-out-ok` for the held-out set. See [task definitions and versioning](docs/tasks.md) for the 22-task benchmark. The [published results](docs/experiments.md) cover the original seven-task v1 held-out set.
 
 ## Observe your own Claude Code session
 
 Start the dashboard with `./bin/apg web`. Under **Observe a project**, connect the absolute path to a local project, then start Claude Code in that project as usual. APG's project hooks record events and file checkpoints. Observation does not require the container login or Docker. An eligible completed capture can later receive a separately labeled check of its frozen files. See [dashboard and monitoring](docs/web-ui.md) for capture rules and data handling.
 
-## What v1 covers
+## What APG covers now
 
 APG stores incremental event journals, run and job records, frozen outputs, and versioned evaluation findings locally. Completed jobs and findings remain available after restarting the dashboard. A controlled PASS means the selected checker passed on the frozen output; it does not certify general code quality. Observed activity does not prove who made each change.
 
@@ -54,6 +57,7 @@ For contributors, run `go build ./...`, `go test -short ./...`, and `go vet ./..
 
 - [Product behavior and evidence boundaries](docs/product-overview.md)
 - [Native Claude Code experiments](docs/native-claude-code.md)
+- [Native Codex CLI experiments](docs/native-codex.md)
 - [Dashboard and monitoring](docs/web-ui.md)
 - [Task definitions](docs/tasks.md)
 - [Data formats](docs/trace-schema.md)
@@ -62,4 +66,4 @@ For contributors, run `go build ./...`, `go test -short ./...`, and `go vet ./..
 - [Roadmap](docs/roadmap.md)
 - [Optional constrained Claude Code adapter](docs/claude-code.md)
 
-The earlier course release and its reports remain in Git history. The current guides describe APG v1.
+The earlier course release and its reports remain in Git history. The current guides describe the local product as it evolves.

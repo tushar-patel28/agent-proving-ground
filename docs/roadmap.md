@@ -8,7 +8,7 @@ APG's long-term goal is to let people study coding agents in two ways:
 2. **Observed work:** collect evidence from an agent working outside APG, without
    claiming that APG controlled or isolated that session.
 
-Claude Code is the first external agent. “Native tools” means Claude Code keeps
+Claude Code was the first external agent; Codex CLI is the second. “Native tools” means each CLI keeps
 its own tool definitions and agent loop; it does not mean experiments must run
 on the user's computer. The intended product is a hosted web app with remote
 isolated workers, plus an optional local collector for observed sessions. A
@@ -36,10 +36,10 @@ to call this local project complete.
 
 | Capability | Current state | Main gap |
 | --- | --- | --- |
-| Agent adapters | Built-in loop, constrained Claude Code, and native-tool Claude Code use one run-level contract for configuration, capabilities, cancellation, events, and artifacts. | Prove that the contract works for agents with less detailed evidence and for remote workers. |
-| Controlled runs | Native-tool Claude Code runs in a local container; APG freezes its workspace and evaluates it in a separate container. | Execution depends on the user's machine, Docker setup, and local login volume. |
+| Agent adapters | Built-in loop, constrained Claude Code, native Claude Code, and [native Codex CLI](native-codex.md) use the run-level contract for configuration, capabilities, cancellation, events, and artifacts. A live Codex task passed through the same journal and independent evaluation path. | Prove the contract on remote workers and an agent with only logs or final artifacts. |
+| Controlled runs | Claude Code and Codex CLI run in separate local agent containers; APG freezes each workspace and evaluates it in a separate container. | Execution depends on the user's machine, Docker setup, and local login volumes or API keys. |
 | Event evidence | Controlled runs and observed sessions write incremental records through a common durable JSONL event store, including event relationships. Jobs retain links to available evidence across restarts. | Storage and access are still local; remote workers and multiple users need shared storage and ownership checks. |
-| Evaluation | New native runs retain a frozen snapshot, task and task-set fingerprints, exact checker bytes, and immutable findings. Rechecks add a finding without changing the original trace. Eligible observed sessions can receive a separately labeled check of frozen files. The task-set evaluator and comparison command accept native Claude Code runs; a [v1 held-out Haiku/Sonnet evaluation](experiments.md) is published with traces. Benchmark v2 adds six tasks, hidden requirement checks, and three multi-file repairs. | Older runs lack saved snapshots; v2 has not yet been evaluated across models, and a checker cannot prove general correctness. |
+| Evaluation | New native runs retain a frozen snapshot, task and task-set fingerprints, exact checker bytes, and immutable findings. Rechecks add a finding without changing the original trace. Eligible observed sessions can receive a separately labeled check of frozen files. The task-set evaluator and comparison command accept both external agents; a [v1 held-out Haiku/Sonnet evaluation](experiments.md) is published with traces. Benchmark v2 adds six tasks, hidden requirement checks, and three multi-file repairs. | Older runs lack saved snapshots; no full Codex-versus-Claude set comparison is published yet, and a checker cannot prove general correctness. |
 | Monitoring | Project-local Claude Code hooks capture session events and workspace checkpoints from sessions launched outside APG. This path was exercised with a real host Claude Code session. | Collection and viewing are tied to the same computer; there is no secure upload to an account. |
 | Web experience | The local dashboard starts one native experiment at a time and shows runs, observed sessions, activity, changes, and evaluation. It persists jobs and recovers interrupted ones on restart. | There are no accounts, hosted access, or cross-run comparison in the UI. |
 
