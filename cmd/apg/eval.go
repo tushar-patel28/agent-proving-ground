@@ -37,12 +37,13 @@ import (
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
-const evalUsage = `usage: apg eval --set dev|held-out [--agent builtin|claude-code] [--runs N] [--held-out-ok] [--tasks dir] [--traces dir] [--out dir] [--results dir]
+const evalUsage = `usage: apg eval --set dev|held-out [--agent builtin|claude-code|codex] [--runs N] [--held-out-ok] [--tasks dir] [--traces dir] [--out dir] [--results dir]
   runs every task of the set (in tasks/split.json order), N times each
   --contract A|B picks the builtin prompt contract (default A)
   Claude Code: --claude-mode native|apg-tools --claude-auth login|api-key
                --claude-model <alias-or-id> --claude-max-cost <USD>
                --claude-permissions <mode> (native only)
+  Codex CLI: --codex-auth login|api-key --codex-model <id> (native container)
   --held-out-ok is required for --set held-out`
 
 // Outcomes of one eval row: how the verdict compares with the expected one.
@@ -169,6 +170,7 @@ type evalOpts struct {
 	resultsDir                                                    string
 	agent, claudeMode, claudeAuth, claudeModel, claudePermissions string
 	claudeMaxCost                                                 float64
+	codexAuth, codexModel                                         string
 }
 
 func parseEvalArgs(args []string) (evalOpts, error) {
@@ -189,6 +191,8 @@ func parseEvalArgs(args []string) (evalOpts, error) {
 	fs.StringVar(&o.claudeModel, "claude-model", "", "Claude Code model")
 	fs.StringVar(&o.claudePermissions, "claude-permissions", "bypassPermissions", "native container permissions")
 	fs.Float64Var(&o.claudeMaxCost, "claude-max-cost", 0.50, "Claude Code estimated cost cap")
+	fs.StringVar(&o.codexAuth, "codex-auth", "login", "Codex CLI authentication")
+	fs.StringVar(&o.codexModel, "codex-model", "", "Codex CLI model")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -200,7 +204,7 @@ func parseEvalArgs(args []string) (evalOpts, error) {
 	case o.runs < 1:
 		return o, fmt.Errorf("--runs must be at least 1, got %d", o.runs)
 	}
-	if err := validateAgentOptions(runOpts{agent: o.agent, claudeMode: o.claudeMode, claudeAuth: o.claudeAuth, claudeModel: o.claudeModel, claudePermissions: o.claudePermissions, claudeMaxCost: o.claudeMaxCost}, fs); err != nil {
+	if err := validateAgentOptions(runOpts{agent: o.agent, claudeMode: o.claudeMode, claudeAuth: o.claudeAuth, claudeModel: o.claudeModel, claudePermissions: o.claudePermissions, claudeMaxCost: o.claudeMaxCost, codexAuth: o.codexAuth, codexModel: o.codexModel}, fs); err != nil {
 		return o, err
 	}
 	if o.agent == "builtin" {
@@ -283,7 +287,7 @@ func runEval(ctx context.Context, env evalEnv, o evalOpts) int {
 		if err != nil {
 			return fail("%v", err)
 		}
-	} else if o.agent != "claude-code" {
+	} else if o.agent != "claude-code" && o.agent != "codex" {
 		return fail("unknown agent %q", o.agent)
 	}
 
@@ -352,6 +356,12 @@ func runEval(ctx context.Context, env evalEnv, o evalOpts) int {
 		entry.PromptVersion = loop.PromptVersion(contract.System)
 		entry.PromptContract = contract.Name
 		entry.Mode = "builtin"
+	} else if o.agent == "codex" {
+		entry.Model = o.codexModel
+		if entry.Model == "" {
+			entry.Model = "default"
+		}
+		entry.Mode, entry.Auth, entry.Permissions = "native", o.codexAuth, "container-isolated"
 	} else {
 		entry.Model = o.claudeModel
 		if entry.Model == "" {
@@ -374,10 +384,13 @@ run:
 			}
 			n++
 			var tr *trace.Trace
-			if o.agent == "claude-code" && o.claudeMode == "native" {
+			if (o.agent == "claude-code" && o.claudeMode == "native") || o.agent == "codex" {
 				runNative := env.nativeRun
 				if runNative == nil {
 					runNative = runNativeTask
+					if o.agent == "codex" {
+						runNative = runCodexTask
+					}
 				}
 				tr = runNative(ctx, evalRunOpts(o), p.tk, gateCfg)
 			} else {
@@ -448,7 +461,7 @@ run:
 func evalRunOpts(o evalOpts) runOpts {
 	return runOpts{agent: o.agent, claudeMode: o.claudeMode, claudeAuth: o.claudeAuth,
 		claudeModel: o.claudeModel, claudePermissions: o.claudePermissions,
-		claudeMaxCost: o.claudeMaxCost, tasksDir: o.tasksDir, tracesDir: o.tracesDir, outDir: o.outDir}
+		claudeMaxCost: o.claudeMaxCost, codexAuth: o.codexAuth, codexModel: o.codexModel, tasksDir: o.tasksDir, tracesDir: o.tracesDir, outDir: o.outDir}
 }
 
 func sha256Hex(b []byte) string {
@@ -467,8 +480,8 @@ func rowName(r evalRow, runs int) string {
 // printEval prints the results table, a loud block for every UNEXPECTED
 // PASS, and the summary.
 func printEval(w io.Writer, e evalEntry) {
-	if e.Agent == "claude-code" {
-		fmt.Fprintf(w, "\napg eval %s: set %s, %d run(s) per task, agent Claude Code, mode %s, requested model %s\n\n", e.EvalID, e.Set, e.Runs, e.Mode, e.Model)
+	if e.Agent != "builtin" {
+		fmt.Fprintf(w, "\napg eval %s: set %s, %d run(s) per task, agent %s, mode %s, requested model %s\n\n", e.EvalID, e.Set, e.Runs, e.Agent, e.Mode, e.Model)
 	} else {
 		fmt.Fprintf(w, "\napg eval %s: set %s, %d run(s) per task, model %s, contract %s, prompt %s\n\n", e.EvalID, e.Set, e.Runs, e.Model, e.PromptContract, e.PromptVersion[:12])
 	}
@@ -482,7 +495,7 @@ func printEval(w io.Writer, e evalEntry) {
 			out += " !!!"
 		}
 		cost := fmt.Sprintf("$%.5f", r.CostUSD)
-		if e.Agent == "claude-code" && !r.CostReported {
+		if e.Agent != "builtin" && !r.CostReported {
 			cost = "n/a"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%s\t%s\n", rowName(r, e.Runs), r.Expected, r.Verdict, out, r.Steps, r.Denied, r.ExitReason, cost)
@@ -494,11 +507,22 @@ func printEval(w io.Writer, e evalEntry) {
 		}
 	}
 	fmt.Fprintln(w)
-	writeSummary(w, e.Summary, e.Complete, "", e.Agent == "claude-code")
+	costNote := "estimated from list prices"
+	if e.Agent == "claude-code" {
+		costNote = "sum of reported Claude Code estimates; missing estimates excluded"
+	}
+	if e.Agent == "codex" {
+		costNote = "Codex CLI does not report a cost estimate; n/a in rows"
+	}
+	costAvailable := e.Agent == "builtin"
+	for _, r := range e.Rows {
+		costAvailable = costAvailable || r.CostReported
+	}
+	writeSummary(w, e.Summary, e.Complete, "", costNote, costAvailable)
 }
 
 // writeSummary prints the summary lines, each starting with prefix.
-func writeSummary(w io.Writer, s evalSummary, complete bool, prefix string, claude bool) {
+func writeSummary(w io.Writer, s evalSummary, complete bool, prefix, costNote string, costAvailable bool) {
 	rate := "n/a"
 	if s.ExpectedPassRuns > 0 {
 		rate = fmt.Sprintf("%.1f%%", 100*s.PassRate)
@@ -508,11 +532,11 @@ func writeSummary(w io.Writer, s evalSummary, complete bool, prefix string, clau
 	fmt.Fprintf(w, "%sUNEXPECTED PASS:           %d\n", prefix, s.UnexpectedPass)
 	fmt.Fprintf(w, "%sUNEXPECTED FAIL:           %d\n", prefix, s.UnexpectedFail)
 	fmt.Fprintf(w, "%sharness errors:            %d\n", prefix, s.Errors)
-	costNote := "estimated from list prices"
-	if claude {
-		costNote = "sum of reported Claude Code estimates; missing estimates excluded"
+	totalCost := "n/a"
+	if costAvailable {
+		totalCost = fmt.Sprintf("$%.5f", s.TotalCostUSD)
 	}
-	fmt.Fprintf(w, "%stotal cost:                $%.5f (%s)\n", prefix, s.TotalCostUSD, costNote)
+	fmt.Fprintf(w, "%stotal cost:                %s (%s)\n", prefix, totalCost, costNote)
 	fmt.Fprintf(w, "%swall-clock time:           %s\n", prefix, (time.Duration(s.WallSeconds * float64(time.Second))).Round(time.Second))
 	if !complete {
 		fmt.Fprintf(w, "%sINCOMPLETE: the eval was interrupted before every run finished\n", prefix)

@@ -19,8 +19,16 @@ import (
 )
 
 func validateAgentOptions(o runOpts, fs *flag.FlagSet) error {
-	if o.agent != "builtin" && o.agent != "claude-code" {
+	if o.agent != "builtin" && o.agent != "claude-code" && o.agent != "codex" {
 		return fmt.Errorf("unknown agent %q", o.agent)
+	}
+	if o.agent == "codex" {
+		if o.noAgent {
+			return errors.New("--agent codex cannot be combined with --no-agent")
+		}
+		if o.codexAuth != "login" && o.codexAuth != "api-key" {
+			return errors.New("--codex-auth must be login or api-key")
+		}
 	}
 	if o.agent == "claude-code" {
 		if o.claudeMode != "native" && o.claudeMode != "apg-tools" {
@@ -43,6 +51,12 @@ func validateAgentOptions(o runOpts, fs *flag.FlagSet) error {
 	}
 	var err error
 	fs.Visit(func(f *flag.Flag) {
+		if o.agent == "codex" && f.Name == "contract" {
+			err = errors.New("--contract applies to the builtin agent")
+		}
+		if o.agent != "codex" && strings.HasPrefix(f.Name, "codex-") {
+			err = errors.New("--codex-* options require --agent codex")
+		}
 		if f.Name == "claude-permissions" && o.claudeMode != "native" {
 			err = errors.New("--claude-permissions applies only to native mode")
 		}

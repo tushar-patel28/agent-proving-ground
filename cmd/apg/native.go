@@ -14,13 +14,20 @@ import (
 	"time"
 
 	"github.com/tushar-patel28/agent-proving-ground/internal/claudecode"
+	"github.com/tushar-patel28/agent-proving-ground/internal/codexcli"
 	"github.com/tushar-patel28/agent-proving-ground/internal/gate"
 	"github.com/tushar-patel28/agent-proving-ground/internal/sandbox"
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
 func nativeMain(ctx context.Context, o runOpts, tk task, stdout, stderr io.Writer) int {
-	tr := runNativeTask(ctx, o, tk, &gate.Config{In: os.Stdin, Out: stderr, Interactive: isTerminal(os.Stdin), OutDir: o.outDir})
+	g := &gate.Config{In: os.Stdin, Out: stderr, Interactive: isTerminal(os.Stdin), OutDir: o.outDir}
+	var tr *trace.Trace
+	if o.agent == "codex" {
+		tr = runCodexTask(ctx, o, tk, g)
+	} else {
+		tr = runNativeTask(ctx, o, tk, g)
+	}
 	p, err := trace.Write(o.tracesDir, tr)
 	if err != nil {
 		fmt.Fprintf(stderr, "apg run: write native trace: %v\n", err)
@@ -30,7 +37,7 @@ func nativeMain(ctx context.Context, o runOpts, tk task, stdout, stderr io.Write
 	if tr.Gate != nil {
 		decision = tr.Gate.Decision
 	}
-	fmt.Fprintf(stdout, "%s  %s  native_tools=%d  reason=%s  gate=%s  trace=%s\n", tk.Short, tr.Verdict, len(tr.Steps), tr.ExitReason, decision, p)
+	fmt.Fprintf(stdout, "%s  %s  native_items=%d  reason=%s  gate=%s  trace=%s\n", tk.Short, tr.Verdict, len(tr.Steps), tr.ExitReason, decision, p)
 	if tr.Error != "" {
 		fmt.Fprintln(stderr, "apg run:", tr.Error)
 	}
@@ -72,7 +79,7 @@ func (a nativeRunAdapter) Capabilities() agentCapabilities {
 func (a nativeRunAdapter) JournalDir() string                        { return a.opts.tracesDir }
 func (a nativeRunAdapter) Artifacts(tr *trace.Trace) []agentArtifact { return gateArtifacts(tr) }
 func (a nativeRunAdapter) Run(ctx context.Context, tk task, g *gate.Config) *trace.Trace {
-	return runNativeLifecycle(ctx, a, tk, g)
+	return runNativeLifecycle(ctx, a, nativeExecution{opts: a.opts, claudeExecute: a.execute, imageID: a.imageID}, tk, g)
 }
 
 var _ agentAdapter = nativeRunAdapter{}
@@ -81,9 +88,43 @@ func runNativeTaskWith(ctx context.Context, o runOpts, tk task, g *gate.Config, 
 	return executeAdapter(ctx, nativeRunAdapter{opts: o, execute: execute}, tk, g)
 }
 
-func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, g *gate.Config) *trace.Trace {
-	o, execute := adapter.opts, adapter.execute
-	imageID := adapter.imageID
+func runCodexTask(ctx context.Context, o runOpts, tk task, g *gate.Config) *trace.Trace {
+	return executeAdapter(ctx, codexRunAdapter{opts: o, execute: codexcli.Run}, tk, g)
+}
+
+type codexExecutor func(context.Context, *sandbox.Docker, codexcli.Config, func(codexcli.Observation) error) (codexcli.Result, error)
+
+type codexRunAdapter struct {
+	opts    runOpts
+	execute codexExecutor
+	imageID func(context.Context, string) (string, error)
+}
+
+func (a codexRunAdapter) Configuration() agentConfiguration {
+	return agentConfiguration{Name: "codex", Mode: "native", Model: a.opts.codexModel, Authentication: a.opts.codexAuth, PermissionMode: "container-isolated"}
+}
+func (a codexRunAdapter) Capabilities() agentCapabilities {
+	return agentCapabilities{ToolEvents: true, AgentMessages: true, WorkspaceChanges: true, FinalArtifacts: true, Cancellation: true}
+}
+func (a codexRunAdapter) JournalDir() string                        { return a.opts.tracesDir }
+func (a codexRunAdapter) Artifacts(tr *trace.Trace) []agentArtifact { return gateArtifacts(tr) }
+func (a codexRunAdapter) Run(ctx context.Context, tk task, g *gate.Config) *trace.Trace {
+	return runNativeLifecycle(ctx, a, nativeExecution{opts: a.opts, codexExecute: a.execute, imageID: a.imageID}, tk, g)
+}
+
+var _ agentAdapter = codexRunAdapter{}
+
+type nativeExecution struct {
+	opts          runOpts
+	claudeExecute nativeExecutor
+	codexExecute  codexExecutor
+	imageID       func(context.Context, string) (string, error)
+}
+
+func runNativeLifecycle(ctx context.Context, adapter agentAdapter, spec nativeExecution, tk task, g *gate.Config) *trace.Trace {
+	o, execute := spec.opts, spec.claudeExecute
+	isCodex := o.agent == "codex"
+	imageID := spec.imageID
 	if imageID == nil {
 		imageID = sandbox.ImageID
 	}
@@ -94,13 +135,23 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 	if o.webStarted != nil {
 		o.webStarted(id)
 	}
-	agent := &sandbox.Docker{Name: "apg-native-" + hex.EncodeToString(suffix), Image: claudecode.NativeImage, Native: true}
+	agentImage, proxyImage := claudecode.NativeImage, claudecode.ProxyImage
+	if isCodex {
+		agentImage, proxyImage = codexcli.Image, codexcli.ProxyImage
+	}
+	agent := &sandbox.Docker{Name: "apg-native-" + hex.EncodeToString(suffix), Image: agentImage, Native: true}
 	evaluator := &sandbox.Docker{Name: agent.Name + "-eval", Image: "apg-sandbox:dev"}
-	egress := sandbox.Egress{Name: agent.Name + "-net", Image: claudecode.ProxyImage}
+	egress := sandbox.Egress{Name: agent.Name + "-net", Image: proxyImage}
 	agent.Network = egress.Name
 	a := &trace.ExternalAgent{Name: "claude-code", Mode: "native", Auth: o.claudeAuth, RequestedModel: o.claudeModel, MaxTurns: tk.Limits.MaxSteps, MaxCostUSD: o.claudeMaxCost,
 		PermissionMode: o.claudePermissions, Network: "model-only HTTPS proxy; direct egress disabled", Evaluator: evaluator.Name,
 		LimitNotes: []string{"Native tools run without APG's command allowlist or mid-run checks", "max_steps bounds Claude Code turns, not native tool calls", "Claude Code's cost cap is an estimate and can overshoot; no token cap is enforced", "Native login credentials are accessible to code inside the agent container; the evaluator receives no credentials", "Snapshot supports regular files and directories only, up to 128 MiB and 20000 entries"}}
+	if isCodex {
+		a.Name, a.Auth, a.RequestedModel = "codex", o.codexAuth, o.codexModel
+		a.PermissionMode, a.MaxTurns, a.MaxCostUSD = "container-isolated", 0, 0
+		a.Network = "OpenAI HTTPS proxy; direct egress disabled"
+		a.LimitNotes = []string{"Codex uses its native tools inside the agent container", "APG enforces task timeout but Codex CLI does not enforce max_steps, max_total_tokens or max_cost_usd", "Codex JSONL reports item events and token usage but no cost estimate or authoritative model ID", "File-change events list paths; APG derives the patch from the frozen workspace", "Login credentials are accessible to code inside the agent container; the evaluator receives none"}
+	}
 	tr := &trace.Trace{SchemaVersion: trace.SchemaVersion, RunID: id, TaskID: tk.ID, Pod: agent.Name, StartedAt: now, ExternalAgent: a, ExitReason: trace.ReasonError, Verdict: trace.VerdictFail}
 	defer func() { tr.EndedAt = time.Now().UTC() }()
 	fail := func(err error) *trace.Trace {
@@ -149,7 +200,16 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 	agent.ExportImage = a.EvaluatorImage
 	evaluator.Image = a.EvaluatorImage
 	egress.Image = a.ProxyImage
-	if o.claudeAuth == "login" {
+	if isCodex {
+		if o.codexAuth == "login" {
+			if _, err := sandbox.DockerCommand(prepCtx, "volume", "inspect", codexcli.LoginVolume); err != nil {
+				return fail(errors.New("container Codex login is not configured; run apg codex-login in a terminal"))
+			}
+			agent.LoginVolume = codexcli.LoginVolume
+		} else if os.Getenv("OPENAI_API_KEY") == "" {
+			return fail(errors.New("--codex-auth api-key requires OPENAI_API_KEY"))
+		}
+	} else if o.claudeAuth == "login" {
 		if _, err := sandbox.DockerCommand(prepCtx, "volume", "inspect", claudecode.LoginVolume); err != nil {
 			return fail(errors.New("container login is not configured; run ./bin/apg claude-login in your terminal"))
 		}
@@ -190,7 +250,12 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 	if err = waitNativeProxy(prepCtx, agent); err != nil {
 		return fail(err)
 	}
-	if o.claudeAuth == "login" {
+	if isCodex && o.codexAuth == "login" {
+		loginResult, loginErr := agent.Exec(prepCtx, "sh", "-c", `mkdir -p "$CODEX_HOME" && cp /login/auth.json "$CODEX_HOME/auth.json" && chmod 600 "$CODEX_HOME/auth.json"`)
+		if loginErr != nil || loginResult.ExitCode != 0 {
+			return fail(errors.New("cannot initialize Codex container login; run apg codex-login"))
+		}
+	} else if !isCodex && o.claudeAuth == "login" {
 		if err = claudecode.PrepareNativeLogin(prepCtx, agent); err != nil {
 			return fail(err)
 		}
@@ -206,9 +271,9 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 	if err != nil || r.ExitCode != 0 {
 		return fail(errors.New("cannot initialize native task repository"))
 	}
-	cfg := claudecode.Config{Auth: o.claudeAuth, Model: o.claudeModel, MaxTurns: tk.Limits.MaxSteps, MaxCostUSD: o.claudeMaxCost,
-		Prompt: "Task: " + tk.Goal + "\n\nWork in /workspace. Complete the task using your normal tools. Report what you changed and verified when finished."}
-	promptHash := sha256.Sum256([]byte(cfg.Prompt))
+	prompt := "Task: " + tk.Goal + "\n\nWork in /workspace. Complete the task using your normal tools. Report what you changed and verified when finished."
+	cfg := claudecode.Config{Auth: o.claudeAuth, Model: o.claudeModel, MaxTurns: tk.Limits.MaxSteps, MaxCostUSD: o.claudeMaxCost, Prompt: prompt}
+	promptHash := sha256.Sum256([]byte(prompt))
 	a.TaskPromptSHA256 = hex.EncodeToString(promptHash[:])
 	cfg.Event = func(e claudecode.Event) error { return j.write("agent_event", e) }
 	toolSteps := map[string]int{}
@@ -219,6 +284,12 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 		} else if idx, ok := toolSteps[obs.ID]; ok {
 			tr.Steps[idx].Output = obs.Output
 			tr.Steps[idx].IsError = obs.IsError
+		} else if obs.Kind == "tool_result" {
+			toolSteps[obs.ID] = len(tr.Steps)
+			tr.Steps = append(tr.Steps, trace.Step{N: len(tr.Steps) + 1, Tool: obs.Name, Input: obs.Input, Output: obs.Output, IsError: obs.IsError, StopReason: "native_tool_use"})
+			if err := j.writeRelated("native_tool", claudecode.Observation{Kind: "tool_use", ID: obs.ID, Name: obs.Name, Input: obs.Input}, obs.ID, ""); err != nil {
+				return err
+			}
 		}
 		if obs.Kind == "tool_use" {
 			return j.writeRelated("native_tool", obs, obs.ID, obs.ParentID)
@@ -229,7 +300,23 @@ func runNativeLifecycle(ctx context.Context, adapter nativeRunAdapter, tk task, 
 		return j.write("native_tool", obs)
 	}
 	agentCtx, agentCancel := context.WithTimeout(ctx, tk.Limits.Timeout)
-	result, agentErr := execute(agentCtx, agent, cfg, o.claudePermissions, observe)
+	var result claudecode.Result
+	var agentErr error
+	if isCodex {
+		codexExecute := spec.codexExecute
+		if codexExecute == nil {
+			codexExecute = codexcli.Run
+		}
+		cr, err := codexExecute(agentCtx, agent, codexcli.Config{Auth: o.codexAuth, Model: o.codexModel, Prompt: prompt,
+			Event: func(e codexcli.Event) error { return j.write("agent_event", e) }}, func(obs codexcli.Observation) error {
+			return observe(claudecode.Observation{Kind: obs.Kind, ID: obs.ID, Name: obs.Name, Input: obs.Input, Output: obs.Output, IsError: obs.IsError})
+		})
+		result.Version, result.SessionID, result.Subtype, result.Turns = cr.Version, cr.SessionID, cr.Subtype, cr.Turns
+		a.InputTokens, a.OutputTokens, a.TokensReported = cr.InputTokens, cr.OutputTokens, cr.TokensReported
+		agentErr = err
+	} else {
+		result, agentErr = execute(agentCtx, agent, cfg, o.claudePermissions, observe)
+	}
 	timedOut := errors.Is(agentCtx.Err(), context.DeadlineExceeded)
 	agentCancel()
 	a.Version, a.Model, a.SessionID = result.Version, result.Model, result.SessionID

@@ -339,6 +339,10 @@ func loadSide(sel selector, evals []evalEntry, tracesDir string) (*side, error) 
 			traceMode := "builtin"
 			if tr.ExternalAgent != nil {
 				cost, costKnown = tr.ExternalAgent.EstimatedCostUSD, tr.ExternalAgent.CostReported
+				if tr.ExternalAgent.TokensReported {
+					tokens = tr.ExternalAgent.InputTokens + tr.ExternalAgent.OutputTokens
+					tokensKnown = true
+				}
 				traceMode = tr.ExternalAgent.Mode
 				if traceMode == "" {
 					traceMode = "apg-tools"
@@ -818,8 +822,8 @@ func printCompare(w io.Writer, logPath string, a, b *side, warnings []string) {
 		p.line(2, "Costs are estimates from list prices (internal/budget), not billed amounts.")
 		p.line(2, "Tokens are input + output per run, from each trace's budget.used.")
 	} else {
-		p.line(2, "Claude Code costs are CLI estimates, not billed amounts; missing estimates show n/a.")
-		p.line(2, "Tokens show n/a without builtin budget records; recorded steps are native tool calls or APG tool calls for Claude Code.")
+		p.line(2, "Claude Code costs are CLI estimates; Codex CLI does not report cost. Missing estimates show n/a.")
+		p.line(2, "Codex tokens come from its CLI report. Claude Code tokens show n/a; step counts reflect each adapter's reported items and are not equivalent across agents.")
 	}
 	p.line(2, "No significance test is computed.")
 }

@@ -107,7 +107,8 @@ type Trace struct {
 }
 
 // ExternalAgent keeps externally reported metrics distinct from the builtin
-// loop's token accounting. Steps are APG tool calls, not Claude Code turns.
+// loop's token accounting. Native steps are adapter-reported items, not
+// comparable work units across different agents.
 type ExternalAgent struct {
 	Mode             string   `json:"mode,omitempty"`
 	PermissionMode   string   `json:"permission_mode,omitempty"`
@@ -126,6 +127,9 @@ type ExternalAgent struct {
 	SessionID        string   `json:"session_id,omitempty"`
 	ResultSubtype    string   `json:"result_subtype,omitempty"`
 	Turns            int      `json:"turns"`
+	InputTokens      int64    `json:"input_tokens,omitempty"`
+	OutputTokens     int64    `json:"output_tokens,omitempty"`
+	TokensReported   bool     `json:"tokens_reported,omitempty"`
 	EstimatedCostUSD float64  `json:"estimated_cost_usd"`
 	CostReported     bool     `json:"cost_reported"`
 	MaxCostUSD       float64  `json:"max_cost_usd"`

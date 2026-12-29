@@ -20,6 +20,7 @@ func TestRunAdaptersShareJournalContract(t *testing.T) {
 		"builtin":     preparedRunAdapter{agent: builtinAdapter{contract: contracts.MustGet(contracts.Default)}},
 		"claude-code": preparedRunAdapter{agent: claudeToolAdapter{opts: runOpts{claudeAuth: "login", claudeMode: "apg-tools"}}},
 		"native":      nativeRunAdapter{opts: runOpts{claudeAuth: "login", claudeMode: "native"}},
+		"codex":       codexRunAdapter{opts: runOpts{agent: "codex", codexAuth: "login"}},
 	}
 	for name, adapter := range adapters {
 		t.Run(name, func(t *testing.T) {

@@ -259,11 +259,17 @@ func showHeader(p *printer, tr *trace.Trace, path string) {
 		toolLabel := "APG tool calls"
 		if a.Mode == "native" {
 			toolLabel = "observed native tool calls"
+			if a.Name == "codex" {
+				toolLabel = "observed CLI items"
+			}
 			p.line(0, "mode     native container; permissions "+a.PermissionMode)
 			p.line(0, "network  "+a.Network)
 			p.line(0, "evaluate "+a.Evaluator)
 		}
 		p.line(0, fmt.Sprintf("model    %s   turns %d   %s %d", a.Model, a.Turns, toolLabel, len(tr.Steps)))
+		if a.TokensReported {
+			p.line(0, fmt.Sprintf("tokens   input %d   output %d (Codex CLI report)", a.InputTokens, a.OutputTokens))
+		}
 		for _, warning := range a.CleanupErrors {
 			p.line(0, "cleanup error "+warning)
 		}

@@ -56,12 +56,14 @@ const usage = `usage: apg run <task> [--contract A|B] [--no-agent] [--tasks dir]
   --contract picks the prompt contract, i.e. the system prompt (default A; contracts/)
   --no-agent runs only the hidden check
   --out is where the human gate writes patches (default out/)
-  --agent builtin|claude-code (default builtin)
+  --agent builtin|claude-code|codex (default builtin)
   --claude-mode native|apg-tools (default native; native tools in Docker)
   --claude-permissions bypassPermissions|acceptEdits|default|auto (native mode only)
   --claude-auth login|api-key (default login; login ignores ANTHROPIC_API_KEY)
   --claude-model <alias-or-id> (default Claude Code's default)
-  --claude-max-cost <USD> (default 0.50; Claude Code estimate, not a hard billing cap)`
+  --claude-max-cost <USD> (default 0.50; Claude Code estimate, not a hard billing cap)
+  --codex-auth login|api-key (default login; run apg codex-login first)
+  --codex-model <id> (default Codex CLI model)`
 
 // Process exit codes.
 const (
@@ -84,6 +86,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) > 0 && args[0] == "claude-login" {
 		return claudeLoginMain(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "codex-login" {
+		return codexLoginMain(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "eval" {
 		return evalMain(args[1:], stdout, stderr)
@@ -126,7 +131,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	// run sets its own time limit under ctx (runTask).
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
-	if opts.agent == "claude-code" && opts.claudeMode == "native" {
+	if (opts.agent == "claude-code" && opts.claudeMode == "native") || opts.agent == "codex" {
 		return nativeMain(ctx, opts, tk, stdout, stderr)
 	}
 
@@ -178,6 +183,7 @@ type runOpts struct {
 	webStarted                     func(string)
 	claudeMode, claudePermissions  string
 	agent, claudeAuth, claudeModel string
+	codexAuth, codexModel          string
 	claudeMaxCost                  float64
 	task                           string
 	contract                       contracts.Contract // the prompt contract (--contract)
@@ -198,6 +204,8 @@ func parseRunArgs(args []string) (runOpts, error) {
 	fs.StringVar(&o.claudeAuth, "claude-auth", "login", "Claude Code authentication")
 	fs.StringVar(&o.claudeModel, "claude-model", "", "Claude Code model")
 	fs.Float64Var(&o.claudeMaxCost, "claude-max-cost", 0.50, "Claude Code estimated cost cap")
+	fs.StringVar(&o.codexAuth, "codex-auth", "login", "Codex CLI authentication")
+	fs.StringVar(&o.codexModel, "codex-model", "", "Codex CLI model")
 	fs.BoolVar(&o.noAgent, "no-agent", false, "run only the check")
 	fs.StringVar(&o.tasksDir, "tasks", "tasks", "tasks directory")
 	fs.StringVar(&o.tracesDir, "traces", "traces", "traces directory")
