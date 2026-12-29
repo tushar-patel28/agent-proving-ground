@@ -138,7 +138,7 @@ func TestCodexEvalComparedWithClaude(t *testing.T) {
 	if code := compareMain([]string{entries[0].EvalID, entries[1].EvalID, "--log", filepath.Join(resultsDir, "eval-log.jsonl"), "--traces", tracesDir}, &out, &errOut); code != exitPass {
 		t.Fatalf("cross-agent compare %d: %s", code, errOut.String())
 	}
-	if !strings.Contains(out.String(), "agent differs") || !strings.Contains(out.String(), "Codex tokens come from its CLI report") {
+	if !strings.Contains(out.String(), "agent differs") || !strings.Contains(out.String(), "Codex tokens come from its CLI report") || !strings.Contains(out.String(), "APG task prompt (per-task hash in each trace)") {
 		t.Fatalf("comparison omitted evidence limits: %s", out.String())
 	}
 }

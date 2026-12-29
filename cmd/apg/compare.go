@@ -895,7 +895,7 @@ func printSide(p *printer, name string, sd *side) {
 		p.wrap(2, fmt.Sprintf("%-12s", "contract"), pad, contract)
 		p.wrap(2, fmt.Sprintf("%-12s", "prompt"), pad, vals(func(e evalEntry) string { return e.PromptVersion }))
 	} else {
-		p.wrap(2, fmt.Sprintf("%-12s", "prompt"), pad, "Claude Code (per-task prompt hash in each trace)")
+		p.wrap(2, fmt.Sprintf("%-12s", "prompt"), pad, "APG task prompt (per-task hash in each trace)")
 	}
 	p.wrap(2, fmt.Sprintf("%-12s", "commit"), pad, vals(func(e evalEntry) string { return e.GitCommit })+" ("+clean+")")
 	p.wrap(2, fmt.Sprintf("%-12s", "split"), pad, vals(func(e evalEntry) string { return e.SplitSHA256 }))
