@@ -1,5 +1,7 @@
 # Native Claude Code held-out evaluation
 
+This is the original v1 Haiku/Sonnet comparison. See the [v2 Claude Code/Codex report](benchmark-v2-results.md) for the newer 22-task cross-agent run.
+
 On December 29, 2026, APG ran the seven held-out tasks in the original [v1 split](../tasks/split-v1.json) once each with native Claude Code Haiku and Sonnet. Both models passed the four repair checks and returned FAIL on the three deliberate failure cases. A later, more specific check found a defect in Sonnet's task 011 patch despite its original PASS. The active v2 split has since added six tasks; the results below are v1 results.
 
 ## Method

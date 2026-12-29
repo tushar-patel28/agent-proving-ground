@@ -148,4 +148,6 @@ For APG v1.2, the full Go suite passed with Docker. Container fixtures covered s
 
 The implementation pins Claude Code 2.1.347 in its container image. Actual image IDs and reported CLI/model versions are recorded per run. These checks were performed on macOS with Apple silicon; full native operation elsewhere has not been validated. API-key mode has not been validated with a live native model call.
 
+The [benchmark v2 report](benchmark-v2-results.md) covers 22 native Claude Code runs beside Codex CLI. Its first Claude attempt also showed that an expired container login can fail after one successful task; the complete evaluations followed a fresh university sign-in.
+
 Official interface references: [development containers](https://code.claude.com/docs/en/devcontainer), [authentication](https://code.claude.com/docs/en/authentication), and [CLI reference](https://code.claude.com/docs/en/cli-reference).
