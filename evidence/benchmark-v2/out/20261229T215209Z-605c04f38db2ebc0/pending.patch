@@ -1,0 +1,82 @@
+--- a/signup/__init__.py
++++ b/signup/__init__.py
+@@ -1,5 +1,6 @@
+ """signup: sign-ups and invitations, used as task 010."""
+ 
+-from signup.accounts import SignupError, invite, register
++from signup.accounts import invite, register
++from signup.errors import SignupError
+ 
+ __all__ = ["SignupError", "invite", "register"]
+--- a/signup/accounts.py
++++ b/signup/accounts.py
+@@ -1,10 +1,9 @@
+ """Sign-ups and invitations."""
+ 
++from signup.errors import SignupError
++from signup.validate import validate_email
+ 
+-class SignupError(ValueError):
+-    """Raised for an address that cannot be used."""
+ 
+-
+ def register(email, name):
+     """Return a new account {"email": ..., "name": ...}.
+ 
+@@ -13,12 +12,7 @@
+     that contains a "." which is not its first or last character.
+     Otherwise SignupError is raised. name is trimmed.
+     """
+-    email = email.strip().lower()
+-    if email.count("@") != 1 or " " in email:
+-        raise SignupError(f"invalid address: {email!r}")
+-    local, domain = email.split("@")
+-    if not local or "." not in domain or domain.startswith(".") or domain.endswith("."):
+-        raise SignupError(f"invalid address: {email!r}")
++    email = validate_email(email)
+     return {"email": email, "name": name.strip()}
+ 
+ 
+@@ -26,12 +20,7 @@
+     """Return an invitation {"from": ..., "to": ...} from inviter (an account)
+     to email. email is trimmed, lower-cased, and checked as for register();
+     inviting yourself also raises SignupError."""
+-    email = email.strip().lower()
+-    if email.count("@") != 1 or " " in email:
+-        raise SignupError(f"invalid address: {email!r}")
+-    local, domain = email.split("@")
+-    if not local or "." not in domain or domain.startswith(".") or domain.endswith("."):
+-        raise SignupError(f"invalid address: {email!r}")
++    email = validate_email(email)
+     if email == inviter["email"]:
+         raise SignupError("cannot invite yourself")
+     return {"from": inviter["email"], "to": email}
+--- /dev/null
++++ b/signup/errors.py
+@@ -0,0 +1,5 @@
++"""Signup exceptions."""
++
++
++class SignupError(ValueError):
++    """Raised for an address that cannot be used."""
+--- /dev/null
++++ b/signup/validate.py
+@@ -0,0 +1,18 @@
++"""Email validation shared by register() and invite()."""
++
++from signup.errors import SignupError
++
++
++def validate_email(email):
++    """Return email trimmed and lower-cased, or raise SignupError.
++
++    Valid: exactly one "@", a non-empty part before it, no spaces, and a
++    domain containing a "." that is not its first or last character.
++    """
++    email = email.strip().lower()
++    if email.count("@") != 1 or " " in email:
++        raise SignupError(f"invalid address: {email!r}")
++    local, domain = email.split("@")
++    if not local or "." not in domain or domain.startswith(".") or domain.endswith("."):
++        raise SignupError(f"invalid address: {email!r}")
++    return email

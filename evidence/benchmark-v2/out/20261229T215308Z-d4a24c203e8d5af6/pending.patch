@@ -1,0 +1,16 @@
+--- a/ledger/parse.py
++++ b/ledger/parse.py
+@@ -1,10 +1,12 @@
+ """Read ledger lines like "2026-11-01,coffee,3.45" into entries."""
+ 
++from decimal import Decimal, ROUND_HALF_UP
+ 
++
+ def parse_amount(text):
+     """Return the amount in text, a decimal number of dollars with at most
+     two decimals such as "3.45" or "-0.29", as an int number of cents."""
+-    return int(float(text) * 100)
++    return int((Decimal(text.strip()) * 100).to_integral_value(ROUND_HALF_UP))
+ 
+ 
+ def parse_line(line):

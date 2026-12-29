@@ -1,0 +1,21 @@
+--- a/versions/compare.py
++++ b/versions/compare.py
+@@ -13,6 +13,15 @@
+     - Two pre-releases of the same version compare by their tags as plain
+       strings: "1.0.0-alpha" is older than "1.0.0-beta".
+     """
+-    if a == b:
+-        return 0
+-    return -1 if a < b else 1
++    key_a = _version_key(a)
++    key_b = _version_key(b)
++    return (key_a > key_b) - (key_a < key_b)
++
++
++def _version_key(version):
++    core, separator, tag = version.partition("-")
++    numbers = [int(part) for part in core.split(".")]
++    while numbers and numbers[-1] == 0:
++        numbers.pop()
++    is_release = not separator
++    return numbers, is_release, tag

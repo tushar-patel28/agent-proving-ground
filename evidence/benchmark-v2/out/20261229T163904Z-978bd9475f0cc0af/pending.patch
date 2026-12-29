@@ -1,0 +1,9 @@
+--- a/catalog/tags.py
++++ b/catalog/tags.py
+@@ -4,4 +4,5 @@
+     Trim surrounding whitespace and use Unicode casefolding for both storage
+     and duplicate detection. Do not change the input iterable.
+     """
+-    return list(dict.fromkeys(tag.lower() for tag in tags))
++    normalized = (tag.strip().casefold() for tag in tags)
++    return list(dict.fromkeys(tag for tag in normalized if tag))

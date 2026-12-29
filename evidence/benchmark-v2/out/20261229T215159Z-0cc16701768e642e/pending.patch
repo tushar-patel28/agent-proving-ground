@@ -1,0 +1,27 @@
+--- a/versions/compare.py
++++ b/versions/compare.py
+@@ -13,6 +13,22 @@
+     - Two pre-releases of the same version compare by their tags as plain
+       strings: "1.0.0-alpha" is older than "1.0.0-beta".
+     """
+-    if a == b:
++    na, pre_a = _parse(a)
++    nb, pre_b = _parse(b)
++    n = max(len(na), len(nb))
++    na += [0] * (n - len(na))
++    nb += [0] * (n - len(nb))
++    if na != nb:
++        return -1 if na < nb else 1
++    if pre_a == pre_b:
+         return 0
+-    return -1 if a < b else 1
++    if pre_a is None:
++        return 1
++    if pre_b is None:
++        return -1
++    return -1 if pre_a < pre_b else 1
++
++
++def _parse(v):
++    nums, sep, pre = v.strip().partition("-")
++    return [int(x) for x in nums.split(".")], (pre if sep else None)

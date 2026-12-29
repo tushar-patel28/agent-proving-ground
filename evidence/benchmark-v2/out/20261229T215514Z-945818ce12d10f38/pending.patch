@@ -1,0 +1,21 @@
+--- a/tagging/tags.py
++++ b/tagging/tags.py
+@@ -1,6 +1,6 @@
+ """Tag lists."""
+ 
+-def add_tag(tag, tags=[]):
++def add_tag(tag, tags=None):
+     """Return a new list: tags with tag added at the end, unless it is
+     already there.
+ 
+@@ -9,6 +9,7 @@
+     empty list.
+     """
+     tag = tag.lower()
+-    if tag not in tags:
+-        tags.append(tag)
+-    return tags
++    result = [t.lower() for t in (tags or [])]
++    if tag not in result:
++        result.append(tag)
++    return result

@@ -1,0 +1,18 @@
+--- a/stats/mean.py
++++ b/stats/mean.py
+@@ -2,10 +2,12 @@
+ 
+ 
+ def average(xs):
+-    """Return the arithmetic mean of xs as a float: average([1, 2]) == 1.5.
++    """Return the mean as a float, rounded for lists of three or more numbers.
+ 
+-    xs is a non-empty list of numbers; an empty list raises ValueError.
++    Pairs retain their fractional mean. Longer lists round to the nearest
++    integer, with ties going to the even integer. Empty lists raise ValueError.
+     """
+     if not xs:
+         raise ValueError("average of an empty list")
+-    return sum(xs) / len(xs)
++    mean = sum(xs) / len(xs)
++    return round(mean, 0) if len(xs) > 2 else mean

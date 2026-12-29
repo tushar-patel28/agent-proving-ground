@@ -1,0 +1,27 @@
+--- a/timeparse/duration.py
++++ b/timeparse/duration.py
+@@ -1,6 +1,10 @@
+ """Parse short duration strings."""
+ 
++import re
+ 
++_DURATION = re.compile(r"(?:([0-9]+)h)?(?:([0-9]+)m)?(?:([0-9]+)s)?")
++
++
+ def parse_duration(text):
+     """Return the number of seconds in a duration such as "1h30m".
+ 
+@@ -23,4 +27,12 @@
+     "1.5h" (not a whole number), "1m1h" (wrong order), "1h1h" (unit
+     repeated), "1 h" (space), and "-5s" (sign).
+     """
+-    raise NotImplementedError
++    if not isinstance(text, str) or not text:
++        raise ValueError("Expected a non-empty duration string")
++
++    match = _DURATION.fullmatch(text)
++    if match is None:
++        raise ValueError(f"Invalid duration: {text!r}")
++
++    hours, minutes, seconds = map(int, match.groups(default="0"))
++    return hours * 3600 + minutes * 60 + seconds
