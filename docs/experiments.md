@@ -1,10 +1,12 @@
 # Native Claude Code held-out evaluation
 
-On December 29, 2026, APG ran the seven tasks in `tasks/split.json` marked `held_out` once each with native Claude Code Haiku and Sonnet. Both models passed the four repair checks and returned FAIL on the three deliberate failure cases. A later, more specific check found a defect in Sonnet's task 011 patch despite its original PASS.
+On December 29, 2026, APG ran the seven held-out tasks in the original [v1 split](../tasks/split-v1.json) once each with native Claude Code Haiku and Sonnet. Both models passed the four repair checks and returned FAIL on the three deliberate failure cases. A later, more specific check found a defect in Sonnet's task 011 patch despite its original PASS. The active v2 split has since added six tasks; the results below are v1 results.
 
 ## Method
 
 Both runs used APG commit `a176de5` from a clean working tree, Claude Code 2.1.347, the same task split (SHA-256 `19d409d55ba217f34a9d9c57bd835201bba82a1e57f749cff6d04a893ca6320f`), the same three container images, the university `login` authentication path, native tools, `bypassPermissions`, and a $0.50 per-run Claude Code estimate cap. Only `--claude-model` changed: `haiku` resolved to `claude-haiku-5-5`, and `sonnet` to `claude-sonnet-5-5`. Each task ran in a fresh agent container; APG froze its output and ran the original task check in a separate container without the agent login or network.
+
+Run the commands below from commit `a176de5` to reproduce that seven-task set. The current checkout reads the v2 `tasks/split.json` and runs 13 held-out tasks instead.
 
 ```sh
 ./bin/apg eval --set held-out --held-out-ok --agent claude-code --claude-mode native --claude-auth login --claude-model haiku --claude-max-cost 0.50

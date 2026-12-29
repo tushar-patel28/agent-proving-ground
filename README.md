@@ -34,7 +34,7 @@ To run from the terminal or check the saved output again:
 
 Rechecking adds a versioned finding and keeps the original result. See [native Claude Code setup and isolation](docs/native-claude-code.md) for authentication options and limits.
 
-To evaluate the held-out task set with Claude Code and compare configurations, use `apg eval --set held-out --held-out-ok --agent claude-code --claude-model haiku` (or another model) and `apg compare <eval-id-a> <eval-id-b>`. See [experiment results and method](docs/experiments.md) for the published runs and interpretation.
+To evaluate the current v2 held-out task set with Claude Code and compare configurations, use `apg eval --set held-out --held-out-ok --agent claude-code --claude-model haiku` (or another model) and `apg compare <eval-id-a> <eval-id-b>`. See [task definitions and versioning](docs/tasks.md) for the 22-task benchmark. The [published results](docs/experiments.md) cover the original seven-task v1 held-out set.
 
 ## Observe your own Claude Code session
 
@@ -46,7 +46,7 @@ APG stores incremental event journals, run and job records, frozen outputs, and 
 
 The full Go suite passed with Docker for v1.2. A real dashboard-started Claude Code experiment passed task 001, saved native tool calls and a patch, and passed a separate recheck of the frozen output. This is a local, single-user product developed on macOS with Apple silicon; full native operation on other platforms has not been validated.
 
-The [published held-out evaluation](docs/experiments.md) now compares native Haiku and Sonnet on seven tasks, with frozen outputs and traces. Both matched the original task verdicts, but a supplemental check found a defect in one Sonnet patch that the original checker missed.
+The [published v1 held-out evaluation](docs/experiments.md) compares native Haiku and Sonnet on seven tasks, with frozen outputs and traces. Both matched the original task verdicts, but a supplemental check found a defect in one Sonnet patch that the original checker missed. Benchmark v2 adds six tasks with hidden requirement checks, including a direct regression for that defect; it has not yet been run across models.
 
 For contributors, run `go build ./...`, `go test -short ./...`, and `go vet ./...`. The full `go test ./...` includes container checks when Docker and the relevant local setup are available. See [development](docs/development.md) for the test and architecture map.
 
