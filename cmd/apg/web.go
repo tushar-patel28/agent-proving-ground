@@ -43,7 +43,14 @@ func newWebApp(tasksDir, tracesDir, outDir string) (*webApp, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load jobs: %w", err)
 	}
-	return &webApp{jobs: jobs, jobStore: store, ctx: context.Background(), tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault, run: runNativeTask}, nil
+	return &webApp{jobs: jobs, jobStore: store, ctx: context.Background(), tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault, run: runSelectedNativeTask}, nil
+}
+
+func runSelectedNativeTask(ctx context.Context, o runOpts, tk task, g *gate.Config) *trace.Trace {
+	if o.agent == "codex" {
+		return runCodexTask(ctx, o, tk, g)
+	}
+	return runNativeTask(ctx, o, tk, g)
 }
 func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -261,6 +268,7 @@ func (a *webApp) job(w http.ResponseWriter, id string) {
 func (a *webApp) start(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Task    string  `json:"task"`
+		Agent   string  `json:"agent"`
 		Model   string  `json:"model"`
 		MaxCost float64 `json:"max_cost"`
 	}
@@ -279,16 +287,27 @@ func (a *webApp) start(w http.ResponseWriter, r *http.Request) {
 		webError(w, 400, "invalid task")
 		return
 	}
+	if req.Agent == "" {
+		req.Agent = "claude-code"
+	}
+	if req.Agent != "claude-code" && req.Agent != "codex" {
+		webError(w, 400, "unsupported agent")
+		return
+	}
 	tk, err := findTask(a.tasksDir, req.Task[:3])
 	if err != nil || tk.ID != req.Task {
 		webError(w, 400, "task not found")
 		return
 	}
-	if req.MaxCost == 0 {
+	if req.Agent == "claude-code" && req.MaxCost == 0 {
 		req.MaxCost = .5
 	}
-	if req.MaxCost <= 0 || req.MaxCost > 10 {
+	if req.Agent == "claude-code" && (req.MaxCost <= 0 || req.MaxCost > 10) {
 		webError(w, 400, "cost cap must be between 0 and 10 USD")
+		return
+	}
+	if req.Agent == "codex" && req.MaxCost != 0 {
+		webError(w, 400, "Codex CLI does not support a cost cap")
 		return
 	}
 	if len(req.Model) > 100 || strings.ContainsAny(req.Model, " \t\n\r") {
@@ -300,7 +319,7 @@ func (a *webApp) start(w http.ResponseWriter, r *http.Request) {
 		webError(w, 500, "cannot create job")
 		return
 	}
-	j := &webJob{ID: hex.EncodeToString(b), Task: tk.ID, State: jobRunning, StartedAt: time.Now().UTC(), Model: req.Model, MaxCostUSD: req.MaxCost}
+	j := &webJob{ID: hex.EncodeToString(b), Task: tk.ID, Agent: req.Agent, State: jobRunning, StartedAt: time.Now().UTC(), Model: req.Model, MaxCostUSD: req.MaxCost}
 	a.mu.Lock()
 	if a.active {
 		a.mu.Unlock()
@@ -316,7 +335,7 @@ func (a *webApp) start(w http.ResponseWriter, r *http.Request) {
 	a.jobs[j.ID] = j
 	a.mu.Unlock()
 	initial := *j
-	opts := runOpts{agent: "claude-code", claudeMode: "native", claudeAuth: "login", claudeModel: req.Model, claudeMaxCost: req.MaxCost, claudePermissions: "bypassPermissions", tasksDir: a.tasksDir, tracesDir: a.tracesDir, outDir: a.outDir}
+	opts := runOpts{agent: req.Agent, claudeMode: "native", claudeAuth: "login", claudeModel: req.Model, claudeMaxCost: req.MaxCost, claudePermissions: "bypassPermissions", codexAuth: "login", codexModel: req.Model, tasksDir: a.tasksDir, tracesDir: a.tracesDir, outDir: a.outDir}
 	jobCtx, cancel := context.WithCancel(a.ctx)
 	var persistErr error
 	opts.webStarted = func(id string) {

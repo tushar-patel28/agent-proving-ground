@@ -7,16 +7,17 @@
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header><div class="brand">APG <span>Agent Proving Ground</span></div><div class="badge">LOCAL · CLAUDE CODE</div></header>
+  <header><div class="brand">APG <span>Agent Proving Ground</span></div><div class="badge">LOCAL · CODING AGENTS</div></header>
   <main>
     <aside>
       <section>
         <h2>New experiment</h2>
         <label for="task">Task</label><select id="task"></select>
-        <label for="model">Model <small>optional</small></label><input id="model" placeholder="Claude Code default">
-        <label for="cost">Estimated cost cap · USD</label><input id="cost" type="number" min="0.01" max="10" step="0.01" value="0.50">
+        <label for="agent">Agent</label><select id="agent"><option value="claude-code">Claude Code</option><option value="codex">Codex CLI</option></select>
+        <label for="model">Model <small>optional</small></label><input id="model" placeholder="Agent default">
+        <label for="cost" id="cost-label">Estimated cost cap · USD</label><input id="cost" type="number" min="0.01" max="10" step="0.01" value="0.50">
         <button id="start">Start experiment</button>
-        <p class="hint">Runs Claude Code with native tools in an isolated container. APG checks the final changes in a separate container.</p>
+        <p class="hint">Runs the selected agent with its native tools in an isolated container. APG checks the final changes in a separate container. Codex CLI reports token usage but no cost estimate or cost cap.</p>
         <p id="message" role="status"></p>
       </section>
       <section>

@@ -29,6 +29,7 @@ type webJobArtifact struct {
 type webJob struct {
 	ID         string           `json:"id"`
 	Task       string           `json:"task"`
+	Agent      string           `json:"agent,omitempty"`
 	State      string           `json:"state"`
 	StartedAt  time.Time        `json:"started_at"`
 	EndedAt    *time.Time       `json:"ended_at,omitempty"`
@@ -119,7 +120,7 @@ func (s webJobStore) load(tracesDir, outDir string) (map[string]*webJob, error) 
 			return nil, err
 		}
 		var j webJob
-		if len(b) > 1<<20 || json.Unmarshal(b, &j) != nil || j.ID != id || !runIDArg.MatchString(j.Task) || (j.RunID != "" && !runIDArg.MatchString(j.RunID)) {
+		if len(b) > 1<<20 || json.Unmarshal(b, &j) != nil || j.ID != id || !runIDArg.MatchString(j.Task) || (j.RunID != "" && !runIDArg.MatchString(j.RunID)) || (j.Agent != "" && j.Agent != "claude-code" && j.Agent != "codex") {
 			return nil, fmt.Errorf("invalid job record %q", e.Name())
 		}
 		switch j.State {

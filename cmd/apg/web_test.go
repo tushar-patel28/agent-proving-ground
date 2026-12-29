@@ -105,6 +105,40 @@ func TestWebRoutesAndExperiment(t *testing.T) {
 		t.Fatalf("restarted job: %+v", job)
 	}
 }
+
+func TestWebStartsCodexWithHonestLimits(t *testing.T) {
+	a, err := newWebApp(filepath.Join("..", "..", "tasks"), t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := webRequest(a, "POST", "/api/jobs", `{"task":"001-fix-function","agent":"codex","max_cost":0.5}`); w.Code != 400 {
+		t.Fatalf("accepted unsupported Codex cap: %d %s", w.Code, w.Body.String())
+	}
+	started := make(chan runOpts, 1)
+	a.run = func(_ context.Context, o runOpts, tk task, _ *gate.Config) *trace.Trace {
+		started <- o
+		o.webStarted("codex-fixture")
+		code := 0
+		now := time.Now().UTC()
+		return &trace.Trace{SchemaVersion: trace.SchemaVersion, RunID: "codex-fixture", TaskID: tk.ID, Pod: "fixture", StartedAt: now, EndedAt: now, ExitReason: trace.ReasonCheckPassed, Verdict: trace.VerdictPass, Check: trace.Check{Ran: true, ExitCode: &code}, ExternalAgent: &trace.ExternalAgent{Name: "codex", Mode: "native"}}
+	}
+	w := webRequest(a, "POST", "/api/jobs", `{"task":"001-fix-function","agent":"codex","model":"gpt-5"}`)
+	if w.Code != 202 {
+		t.Fatalf("start: %d %s", w.Code, w.Body.String())
+	}
+	var job webJob
+	if err := json.Unmarshal(w.Body.Bytes(), &job); err != nil || job.Agent != "codex" {
+		t.Fatalf("job: %+v %v", job, err)
+	}
+	select {
+	case o := <-started:
+		if o.agent != "codex" || o.codexAuth != "login" || o.codexModel != "gpt-5" || o.claudeMaxCost != 0 {
+			t.Fatalf("Codex options: %+v", o)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Codex job did not start")
+	}
+}
 func TestWebRejectsUnsafeRequests(t *testing.T) {
 	a, err := newWebApp(filepath.Join("..", "..", "tasks"), t.TempDir(), t.TempDir())
 	if err != nil {
