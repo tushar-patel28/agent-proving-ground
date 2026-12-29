@@ -45,6 +45,10 @@ func TestNativeEvalAndCompare(t *testing.T) {
 				if tk.Short == "006" && requested == "sonnet" {
 					verdict, code, reason = trace.VerdictPass, 0, trace.ReasonCheckPassed
 				}
+				agentError, costReported, cost := "", true, 0.02
+				if tk.Short == "006" && requested == "haiku" {
+					agentError, costReported, cost = "API Error", false, 0
+				}
 				return &trace.Trace{
 					SchemaVersion: trace.SchemaVersion, RunID: fmt.Sprintf("native-%s-%d", requested, calls),
 					TaskID: tk.ID, Pod: "fixture", StartedAt: now, EndedAt: now,
@@ -53,7 +57,7 @@ func TestNativeEvalAndCompare(t *testing.T) {
 					CheckRuns: []trace.CheckRun{{Trigger: trace.TriggerFinal, ExitCode: code, Passed: code == 0}},
 					ExternalAgent: &trace.ExternalAgent{Name: "claude-code", Mode: "native", Auth: "login",
 						RequestedModel: requested, Model: "claude-" + requested + "-fixture",
-						EstimatedCostUSD: 0.02, CostReported: true},
+						EstimatedCostUSD: cost, CostReported: costReported, Error: agentError},
 				}
 			},
 			git: func() (string, bool) { return "abcdef123456", false }, now: time.Now,
@@ -82,6 +86,9 @@ func TestNativeEvalAndCompare(t *testing.T) {
 		if e.Agent != "claude-code" || e.Mode != "native" || e.PromptContract != "" || e.PromptVersion != "" || len(e.Rows) != 2 {
 			t.Errorf("native entry: %+v", e)
 		}
+	}
+	if entries[0].Rows[0].Outcome != OutcomeError || entries[0].Summary.Errors != 1 {
+		t.Errorf("CLI failure counted as a task result: %+v", entries[0])
 	}
 	if _, err := os.Stat(filepath.Join(resultsDir, "EVAL-LOG.md")); !os.IsNotExist(err) {
 		t.Errorf("eval generated Markdown outside docs: %v", err)

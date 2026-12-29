@@ -33,3 +33,13 @@ func TestDecodeNativeOmitsThinkingAndRedactsKey(t *testing.T) {
 		t.Fatalf("%+v %v", result, err)
 	}
 }
+
+func TestNativeResultErrorIncludesSafeDiagnostic(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "fixture-secret")
+	err := nativeResultError(Event{Subtype: "success", IsError: true},
+		[]byte(`{"result":"API Error: fixture-secret sk-ant-private123 unavailable"}`))
+	if !strings.Contains(err.Error(), "API Error:") || strings.Contains(err.Error(), "fixture-secret") ||
+		strings.Contains(err.Error(), "sk-ant-private123") {
+		t.Fatal(err)
+	}
+}

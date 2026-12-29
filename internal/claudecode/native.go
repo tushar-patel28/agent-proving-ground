@@ -124,7 +124,7 @@ func NativeRun(ctx context.Context, d *sandbox.Docker, c Config, permission stri
 			_ = json.Unmarshal(scan.Bytes(), &cost)
 			result.CostReported = cost.Value != nil
 			if e.IsError || e.Subtype != "success" {
-				parseErr = fmt.Errorf("Claude Code result: %s", e.Subtype)
+				parseErr = nativeResultError(e, scan.Bytes())
 			}
 		}
 		if c.Event != nil {
@@ -164,6 +164,21 @@ func NativeRun(ctx context.Context, d *sandbox.Docker, c Config, permission stri
 		return result, errors.New("native Claude Code exited without a terminal result")
 	}
 	return result, nil
+}
+
+func nativeResultError(e Event, raw []byte) error {
+	var failure struct {
+		Result string `json:"result"`
+	}
+	_ = json.Unmarshal(raw, &failure)
+	detail := safeNativeText(strings.TrimSpace(failure.Result))
+	if len(detail) > 512 {
+		detail = detail[:512] + " [truncated]"
+	}
+	if detail != "" {
+		return fmt.Errorf("Claude Code result: %s: %s", e.Subtype, detail)
+	}
+	return fmt.Errorf("Claude Code result: %s (is_error=%t)", e.Subtype, e.IsError)
 }
 
 func decodeNative(raw []byte) (Event, []Observation, error) {

@@ -413,7 +413,12 @@ run:
 				row.Model = tr.ExternalAgent.Model
 				row.CostUSD = tr.ExternalAgent.EstimatedCostUSD
 				row.CostReported = tr.ExternalAgent.CostReported
-				if len(tr.ExternalAgent.CleanupErrors) > 0 {
+				// A CLI/auth/transport failure is an experiment error even when
+				// the frozen starting workspace receives a valid FAIL check.
+				// Turn, cost and time limits remain task outcomes.
+				if len(tr.ExternalAgent.CleanupErrors) > 0 ||
+					(tr.ExternalAgent.Error != "" && tr.ExitReason != trace.ReasonTimeout &&
+						tr.ExitReason != trace.ReasonBudgetSteps && tr.ExitReason != trace.ReasonBudgetCost) {
 					row.Outcome = OutcomeError
 				}
 			}
