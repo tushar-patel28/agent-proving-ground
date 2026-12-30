@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,10 +13,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tushar-patel28/agent-proving-ground/internal/eventstore"
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
 const (
+	jobQueued      = "queued"
 	jobRunning     = "running"
 	jobComplete    = "complete"
 	jobError       = "error"
@@ -22,22 +26,49 @@ const (
 )
 
 type webJobArtifact struct {
-	Kind string `json:"kind"`
-	URL  string `json:"url"`
+	Kind   string `json:"kind"`
+	URL    string `json:"url"`
+	Path   string `json:"path,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
+	Bytes  int64  `json:"bytes,omitempty"`
+}
+
+type jobAgentSettings struct {
+	Name       string  `json:"name"`
+	Mode       string  `json:"mode"`
+	Auth       string  `json:"auth"`
+	Model      string  `json:"model,omitempty"`
+	MaxCostUSD float64 `json:"max_cost_usd,omitempty"`
+}
+
+type jobAttempt struct {
+	RunID     string           `json:"run_id"`
+	EventSeq  int              `json:"event_seq"`
+	Artifacts []webJobArtifact `json:"artifacts,omitempty"`
 }
 
 type webJob struct {
-	ID         string           `json:"id"`
-	Task       string           `json:"task"`
-	Agent      string           `json:"agent,omitempty"`
-	State      string           `json:"state"`
-	StartedAt  time.Time        `json:"started_at"`
-	EndedAt    *time.Time       `json:"ended_at,omitempty"`
-	RunID      string           `json:"run_id,omitempty"`
-	Model      string           `json:"model,omitempty"`
-	MaxCostUSD float64          `json:"max_cost_usd,omitempty"`
-	Artifacts  []webJobArtifact `json:"artifacts,omitempty"`
-	Error      string           `json:"error,omitempty"`
+	SchemaVersion   int              `json:"schema_version"`
+	ID              string           `json:"id"`
+	Task            string           `json:"task"`
+	TaskVersion     string           `json:"task_version"`
+	CheckSHA256     string           `json:"check_sha256,omitempty"`
+	Settings        jobAgentSettings `json:"agent_settings"`
+	Agent           string           `json:"agent,omitempty"`
+	State           string           `json:"state"`
+	StartedAt       time.Time        `json:"started_at"`
+	EndedAt         *time.Time       `json:"ended_at,omitempty"`
+	RunID           string           `json:"run_id,omitempty"`
+	Model           string           `json:"model,omitempty"`
+	MaxCostUSD      float64          `json:"max_cost_usd,omitempty"`
+	Artifacts       []webJobArtifact `json:"artifacts,omitempty"`
+	Attempts        []jobAttempt     `json:"previous_attempts,omitempty"`
+	Error           string           `json:"error,omitempty"`
+	EventSeq        int              `json:"event_seq"`
+	CancelRequested bool             `json:"cancel_requested"`
+	ClaimID         string           `json:"claim_id,omitempty"`
+	WorkerID        string           `json:"worker_id,omitempty"`
+	LeaseUntil      *time.Time       `json:"lease_until,omitempty"`
 }
 
 type webJobStore struct{ dir string }
@@ -60,8 +91,8 @@ func (s webJobStore) lock() (*os.File, error) {
 }
 
 func (s webJobStore) save(j webJob) error {
-	if !runIDArg.MatchString(j.ID) || !runIDArg.MatchString(j.Task) || (j.RunID != "" && !runIDArg.MatchString(j.RunID)) {
-		return errors.New("invalid job identity")
+	if err := validateWebJob(j); err != nil {
+		return err
 	}
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
 		return err
@@ -98,6 +129,34 @@ func (s webJobStore) save(j webJob) error {
 	return d.Sync()
 }
 
+func validSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
+}
+
+func validateWebJob(j webJob) error {
+	if !runIDArg.MatchString(j.ID) || !runIDArg.MatchString(j.Task) || (j.RunID != "" && !runIDArg.MatchString(j.RunID)) {
+		return errors.New("invalid job identity")
+	}
+	if j.SchemaVersion != 0 && j.SchemaVersion != 1 {
+		return errors.New("unsupported job schema")
+	}
+	if j.SchemaVersion == 1 {
+		if !validSHA256(j.TaskVersion) || !validSHA256(j.CheckSHA256) || j.Settings.Name != j.Agent || j.Settings.Mode != "native" || j.Settings.Auth != "login" || j.EventSeq < 0 {
+			return errors.New("invalid worker job contract")
+		}
+		for _, artifact := range j.Artifacts {
+			if !validSHA256(artifact.SHA256) || artifact.Bytes < 0 {
+				return errors.New("invalid artifact checksum")
+			}
+		}
+	}
+	return nil
+}
+
 func (s webJobStore) load(tracesDir, outDir string) (map[string]*webJob, error) {
 	jobs := map[string]*webJob{}
 	entries, err := os.ReadDir(s.dir)
@@ -120,29 +179,37 @@ func (s webJobStore) load(tracesDir, outDir string) (map[string]*webJob, error) 
 			return nil, err
 		}
 		var j webJob
-		if len(b) > 1<<20 || json.Unmarshal(b, &j) != nil || j.ID != id || !runIDArg.MatchString(j.Task) || (j.RunID != "" && !runIDArg.MatchString(j.RunID)) || (j.Agent != "" && j.Agent != "claude-code" && j.Agent != "codex") {
+		if len(b) > 1<<20 || json.Unmarshal(b, &j) != nil || j.ID != id || validateWebJob(j) != nil || (j.Agent != "" && j.Agent != "claude-code" && j.Agent != "codex") {
 			return nil, fmt.Errorf("invalid job record %q", e.Name())
 		}
 		switch j.State {
-		case jobRunning, jobComplete, jobError, jobInterrupted:
+		case jobQueued, jobRunning, jobComplete, jobError, jobInterrupted:
 		default:
 			return nil, fmt.Errorf("invalid job state in %q", e.Name())
 		}
-		if j.State == jobRunning {
-			j.Artifacts = jobArtifacts(tracesDir, outDir, j.RunID)
-			if hasJobArtifact(j.Artifacts, "trace") {
-				tr, err := readJobTrace(tracesDir, j.RunID)
-				if err == nil && tr.RunID == j.RunID && tr.TaskID == j.Task {
-					finishWebJob(&j, tr, nil, tracesDir, outDir)
-				} else {
-					interruptWebJob(&j)
-					j.Artifacts = withoutJobArtifact(j.Artifacts, "trace")
+		// Running jobs keep their lease across a web restart. A worker can
+		// finish its existing claim or reclaim the job when the lease expires.
+		if j.State == jobRunning && j.RunID != "" {
+			events, err := eventstore.Read(filepath.Join(tracesDir, j.RunID+".events.jsonl"))
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return nil, err
+			}
+			for _, e := range events {
+				if e.StreamID == j.RunID && e.Seq > j.EventSeq {
+					j.EventSeq = e.Seq
 				}
+			}
+			j.Artifacts = mergeJobArtifacts(j.Artifacts, jobArtifacts(tracesDir, outDir, j.RunID))
+		}
+		if j.SchemaVersion == 0 && j.State == jobRunning {
+			if tr, err := readJobTrace(tracesDir, j.RunID); err == nil && tr.RunID == j.RunID && tr.TaskID == j.Task {
+				finishWebJob(&j, tr, nil, tracesDir, outDir)
 			} else {
 				interruptWebJob(&j)
+				j.Artifacts = withoutJobArtifact(jobArtifacts(tracesDir, outDir, j.RunID), "trace")
 			}
 			if err := s.save(j); err != nil {
-				return nil, fmt.Errorf("recover job %s: %w", j.ID, err)
+				return nil, fmt.Errorf("recover legacy job %s: %w", j.ID, err)
 			}
 		}
 		jobs[id] = &j
@@ -170,12 +237,21 @@ func jobArtifacts(tracesDir, outDir, runID string) []webJobArtifact {
 		{"trace", filepath.Join(tracesDir, runID+".json"), base},
 	} {
 		if info, err := os.Stat(item.path); err == nil && info.Mode().IsRegular() {
-			artifacts = append(artifacts, webJobArtifact{Kind: item.kind, URL: item.url})
+			b, err := os.ReadFile(item.path)
+			if err == nil {
+				sum := sha256.Sum256(b)
+				artifacts = append(artifacts, webJobArtifact{Kind: item.kind, URL: item.url, SHA256: hex.EncodeToString(sum[:]), Bytes: info.Size()})
+			}
 		}
 	}
 	for _, name := range []string{"pending.patch", "approved.patch"} {
 		if info, err := os.Stat(filepath.Join(outDir, runID, name)); err == nil && info.Mode().IsRegular() {
-			artifacts = append(artifacts, webJobArtifact{Kind: "patch", URL: base + "/patch"})
+			b, err := os.ReadFile(filepath.Join(outDir, runID, name))
+			if err != nil {
+				break
+			}
+			sum := sha256.Sum256(b)
+			artifacts = append(artifacts, webJobArtifact{Kind: "patch", URL: base + "/patch", SHA256: hex.EncodeToString(sum[:]), Bytes: info.Size()})
 			break
 		}
 	}
@@ -216,12 +292,35 @@ func finishWebJob(j *webJob, tr *trace.Trace, writeErr error, tracesDir, outDir 
 	if j.State == jobError && j.Error == "" {
 		j.Error = "experiment failed"
 	}
+	if j.CancelRequested && (tr == nil || tr.ExitReason == trace.ReasonError) {
+		j.State = jobInterrupted
+		j.Error = "Experiment cancelled. Any completed events and artifacts remain available."
+	}
 	now := time.Now().UTC()
 	j.EndedAt = &now
-	j.Artifacts = jobArtifacts(tracesDir, outDir, j.RunID)
+	j.Artifacts = mergeJobArtifacts(j.Artifacts, jobArtifacts(tracesDir, outDir, j.RunID))
 	if writeErr != nil {
 		j.Artifacts = withoutJobArtifact(j.Artifacts, "trace")
 	}
+}
+
+func mergeJobArtifacts(existing, current []webJobArtifact) []webJobArtifact {
+	for _, a := range existing {
+		if a.Kind != "output" {
+			continue
+		}
+		found := false
+		for _, b := range current {
+			if b.Kind == a.Kind && b.Path == a.Path {
+				found = true
+				break
+			}
+		}
+		if !found {
+			current = append(current, a)
+		}
+	}
+	return current
 }
 
 func interruptWebJob(j *webJob) {
