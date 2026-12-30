@@ -24,17 +24,15 @@ import (
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
-const webUsage = "usage: apg web [--port 8765] [--tasks dir] [--traces dir] [--out dir] [--observed dir]"
+const webUsage = "usage: apg web [--port 8765] [--tasks dir] [--traces dir] [--out dir] [--observed dir] [--worker-token-file path]"
 
 type webApp struct {
 	mu                          sync.Mutex
 	jobs                        map[string]*webJob
 	jobStore                    webJobStore
-	active                      bool
-	ctx                         context.Context
+	workerToken                 string
 	tasksDir, tracesDir, outDir string
 	observedDir                 string
-	run                         func(context.Context, runOpts, task, *gate.Config) *trace.Trace
 }
 
 func newWebApp(tasksDir, tracesDir, outDir string) (*webApp, error) {
@@ -43,7 +41,7 @@ func newWebApp(tasksDir, tracesDir, outDir string) (*webApp, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load jobs: %w", err)
 	}
-	return &webApp{jobs: jobs, jobStore: store, ctx: context.Background(), tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault, run: runSelectedNativeTask}, nil
+	return &webApp{jobs: jobs, jobStore: store, tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault}, nil
 }
 
 func runSelectedNativeTask(ctx context.Context, o runOpts, tk task, g *gate.Config) *trace.Trace {
@@ -56,6 +54,10 @@ func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+	if strings.HasPrefix(r.URL.Path, "/api/worker/") {
+		a.workerRoute(w, r)
+		return
+	}
 	host, _, err := net.SplitHostPort(r.Host)
 	if err != nil || host != "127.0.0.1" {
 		http.Error(w, "local host required", 403)
@@ -88,6 +90,8 @@ func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.observedDetail(w, strings.TrimPrefix(r.URL.Path, "/api/observed/"))
 	case r.URL.Path == "/api/jobs" && r.Method == http.MethodPost:
 		a.start(w, r)
+	case strings.HasSuffix(r.URL.Path, "/cancel") && strings.HasPrefix(r.URL.Path, "/api/jobs/") && r.Method == http.MethodPost:
+		a.cancelJob(w, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/jobs/"), "/cancel"))
 	case strings.HasPrefix(r.URL.Path, "/api/jobs/") && r.Method == http.MethodGet:
 		a.job(w, strings.TrimPrefix(r.URL.Path, "/api/jobs/"))
 	case strings.HasPrefix(r.URL.Path, "/api/runs/") && r.Method == http.MethodGet:
@@ -319,54 +323,26 @@ func (a *webApp) start(w http.ResponseWriter, r *http.Request) {
 		webError(w, 500, "cannot create job")
 		return
 	}
-	j := &webJob{ID: hex.EncodeToString(b), Task: tk.ID, Agent: req.Agent, State: jobRunning, StartedAt: time.Now().UTC(), Model: req.Model, MaxCostUSD: req.MaxCost}
-	a.mu.Lock()
-	if a.active {
-		a.mu.Unlock()
-		webError(w, 409, "an experiment is already running")
+	version, err := taskVersion(tk)
+	if err != nil {
+		webError(w, 500, "cannot version task")
 		return
 	}
+	check, err := os.ReadFile(tk.Check)
+	if err != nil {
+		webError(w, 500, "cannot read task checker")
+		return
+	}
+	j := &webJob{SchemaVersion: 1, ID: hex.EncodeToString(b), Task: tk.ID, TaskVersion: version, CheckSHA256: hashBytes(check), Agent: req.Agent, State: jobQueued, StartedAt: time.Now().UTC(), Model: req.Model, MaxCostUSD: req.MaxCost, Settings: jobAgentSettings{Name: req.Agent, Mode: "native", Auth: "login", Model: req.Model, MaxCostUSD: req.MaxCost}}
+	a.mu.Lock()
 	if err := a.jobStore.save(*j); err != nil {
 		a.mu.Unlock()
 		webError(w, 500, "cannot save experiment job")
 		return
 	}
-	a.active = true
 	a.jobs[j.ID] = j
 	a.mu.Unlock()
-	initial := *j
-	opts := runOpts{agent: req.Agent, claudeMode: "native", claudeAuth: "login", claudeModel: req.Model, claudeMaxCost: req.MaxCost, claudePermissions: "bypassPermissions", codexAuth: "login", codexModel: req.Model, tasksDir: a.tasksDir, tracesDir: a.tracesDir, outDir: a.outDir}
-	jobCtx, cancel := context.WithCancel(a.ctx)
-	var persistErr error
-	opts.webStarted = func(id string) {
-		a.mu.Lock()
-		j.RunID = id
-		if err := a.jobStore.save(*j); err != nil {
-			persistErr = err
-			cancel()
-		}
-		a.mu.Unlock()
-	}
-	// The browser connection may close while the experiment continues. Server
-	// shutdown cancels all jobs through the parent context passed at startup.
-	go func() {
-		defer cancel()
-		tr := a.run(jobCtx, opts, tk, &gate.Config{In: strings.NewReader(""), Out: io.Discard, Interactive: false, OutDir: a.outDir})
-		_, writeErr := trace.Write(a.tracesDir, tr)
-		a.mu.Lock()
-		finishWebJob(j, tr, writeErr, a.tracesDir, a.outDir)
-		if persistErr != nil {
-			j.State = jobError
-			j.Error = "job progress could not be saved: " + persistErr.Error()
-		}
-		if err := a.jobStore.save(*j); err != nil {
-			j.State = jobError
-			j.Error = "job result could not be saved: " + err.Error()
-		}
-		a.active = false
-		a.mu.Unlock()
-	}()
-	sendJSON(w, 202, initial)
+	sendJSON(w, 202, j)
 }
 
 func (a *webApp) runDetail(w http.ResponseWriter, tail string) {
@@ -440,6 +416,7 @@ func webMain(args []string, stdout, stderr io.Writer) int {
 	traces := fs.String("traces", "traces", "")
 	out := fs.String("out", "out", "")
 	observed := fs.String("observed", observedDefault, "")
+	tokenPath := fs.String("worker-token-file", "", "")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *port < 0 || *port > 65535 {
 		fmt.Fprintln(stderr, webUsage)
 		return exitError
@@ -464,7 +441,14 @@ func webMain(args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 	app.observedDir = *observed
-	app.ctx = ctx
+	if *tokenPath == "" {
+		*tokenPath = filepath.Join(*traces, "worker-token")
+	}
+	app.workerToken, err = loadWorkerToken(*tokenPath)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return exitError
+	}
 	server := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -473,6 +457,7 @@ func webMain(args []string, stdout, stderr io.Writer) int {
 		_ = server.Shutdown(shutdown)
 	}()
 	fmt.Fprintf(stdout, "APG web UI: http://%s/\n", listener.Addr())
+	fmt.Fprintf(stdout, "Worker token file: %s\n", *tokenPath)
 	err = server.Serve(listener)
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(stderr, err)

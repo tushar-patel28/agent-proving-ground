@@ -11,7 +11,7 @@ import (
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
-func TestWebRecoversInterruptedJobWithEvents(t *testing.T) {
+func TestWebRecoversLegacyInterruptedJobWithEvents(t *testing.T) {
 	tracesDir := t.TempDir()
 	outDir := t.TempDir()
 	store := webJobStore{dir: filepath.Join(tracesDir, "jobs")}
@@ -58,7 +58,7 @@ func TestWebRecoversInterruptedJobWithEvents(t *testing.T) {
 	}
 }
 
-func TestWebRecoversCompletedTraceAfterCrash(t *testing.T) {
+func TestWebRecoversLegacyCompletedTraceAfterCrash(t *testing.T) {
 	tracesDir := t.TempDir()
 	store := webJobStore{dir: filepath.Join(tracesDir, "jobs")}
 	j := webJob{ID: "job-one", Task: "001-fix-function", State: jobRunning, StartedAt: time.Now().UTC(), RunID: "fixture-run"}
@@ -91,7 +91,7 @@ func TestWebCannotStartJobWithoutDurableRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := webRequest(a, "POST", "/api/jobs", `{"task":"001-fix-function"}`)
-	if w.Code != 500 || a.active || len(a.jobs) != 0 {
+	if w.Code != 500 || len(a.jobs) != 0 {
 		t.Fatalf("start without persistence: %d %s", w.Code, w.Body.String())
 	}
 }

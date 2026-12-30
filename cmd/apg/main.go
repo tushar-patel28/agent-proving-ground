@@ -84,6 +84,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "web" {
 		return webMain(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "worker" {
+		return workerMain(args[1:], stdout, stderr)
+	}
 	if len(args) > 0 && args[0] == "claude-login" {
 		return claudeLoginMain(args[1:], stdout, stderr)
 	}
@@ -106,7 +109,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return evaluateObservedMain(args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "run" {
-		fmt.Fprintf(stderr, "%s\n%s\n%s\n%s\n%s\n%s\n%s\n", usage, evalUsage, showUsage, compareUsage, recheckUsage, observedEvalUsage, webUsage)
+		fmt.Fprintf(stderr, "%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n", usage, evalUsage, showUsage, compareUsage, recheckUsage, observedEvalUsage, webUsage, workerUsage)
 		return exitError
 	}
 	opts, err := parseRunArgs(args[1:])
