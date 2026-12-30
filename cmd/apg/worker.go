@@ -24,11 +24,12 @@ import (
 	"github.com/tushar-patel28/agent-proving-ground/internal/trace"
 )
 
-const workerUsage = "usage: apg worker --server http://127.0.0.1:8765 --token-file path [--tasks dir] [--traces dir] [--out dir] [--once]"
+const workerUsage = "usage: apg worker --server http://127.0.0.1:8765 --token-file path [--agents claude-code,codex] [--tasks dir] [--traces dir] [--out dir] [--once]"
 
 type remoteWorker struct {
 	server, token, id, tasksDir, tracesDir, outDir string
 	client                                         *http.Client
+	agents                                         []string
 	run                                            func(context.Context, runOpts, task, *gate.Config) *trace.Trace
 }
 
@@ -88,7 +89,7 @@ func (w *remoteWorker) post(ctx context.Context, path string, payload any, resul
 
 func (w *remoteWorker) claim(ctx context.Context) (*webJob, error) {
 	var j webJob
-	status, err := w.post(ctx, "/api/worker/claim", map[string]string{"worker_id": w.id}, &j)
+	status, err := w.post(ctx, "/api/worker/claim", map[string]any{"worker_id": w.id, "agents": w.agents}, &j)
 	if err != nil {
 		return nil, err
 	}
@@ -361,9 +362,19 @@ func workerMain(args []string, stdout, stderr io.Writer) int {
 	traces := fs.String("traces", "traces", "")
 	out := fs.String("out", "out", "")
 	once := fs.Bool("once", false, "")
+	agentsFlag := fs.String("agents", "claude-code,codex", "")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *tokenPath == "" {
 		fmt.Fprintln(stderr, workerUsage)
 		return exitError
+	}
+	agents := strings.Split(*agentsFlag, ",")
+	seen := map[string]bool{}
+	for _, agent := range agents {
+		if (agent != "claude-code" && agent != "codex") || seen[agent] {
+			fmt.Fprintln(stderr, "worker agents must be claude-code, codex, or both")
+			return exitError
+		}
+		seen[agent] = true
 	}
 	u, err := url.Parse(*server)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Path != "" {
@@ -392,7 +403,7 @@ func workerMain(args []string, stdout, stderr io.Writer) int {
 	if hostname == "" {
 		hostname = "worker"
 	}
-	w := remoteWorker{server: strings.TrimRight(*server, "/"), token: token, id: hostname, tasksDir: *tasks, tracesDir: *traces, outDir: *out, client: &http.Client{Timeout: 2 * time.Minute}, run: runSelectedNativeTask}
+	w := remoteWorker{server: strings.TrimRight(*server, "/"), token: token, id: hostname, tasksDir: *tasks, tracesDir: *traces, outDir: *out, client: &http.Client{Timeout: 2 * time.Minute}, run: runSelectedNativeTask, agents: agents}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	for {

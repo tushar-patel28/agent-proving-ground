@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -108,7 +109,8 @@ func (a *webApp) workerRoute(w http.ResponseWriter, r *http.Request) {
 
 func (a *webApp) claimJob(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		WorkerID string `json:"worker_id"`
+		WorkerID string   `json:"worker_id"`
+		Agents   []string `json:"agents"`
 	}
 	if !workerJSON(w, r, &req) {
 		return
@@ -116,6 +118,17 @@ func (a *webApp) claimJob(w http.ResponseWriter, r *http.Request) {
 	if len(req.WorkerID) < 1 || len(req.WorkerID) > 100 {
 		webError(w, 400, "invalid worker ID")
 		return
+	}
+	// Older workers send no agent list and retain their original behavior.
+	if len(req.Agents) > 0 {
+		seen := map[string]bool{}
+		for _, agent := range req.Agents {
+			if (agent != "claude-code" && agent != "codex") || seen[agent] {
+				webError(w, 400, "invalid worker agents")
+				return
+			}
+			seen[agent] = true
+		}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -131,6 +144,9 @@ func (a *webApp) claimJob(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
 	for _, j := range list {
 		if j.State != jobQueued {
+			continue
+		}
+		if len(req.Agents) > 0 && !slices.Contains(req.Agents, j.Agent) {
 			continue
 		}
 		if j.CancelRequested {

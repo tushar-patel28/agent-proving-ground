@@ -73,6 +73,37 @@ func TestWorkerLeaseRestartAndSingleResult(t *testing.T) {
 	}
 }
 
+func TestWorkerClaimsOnlyConfiguredAgents(t *testing.T) {
+	a, err := newWebApp(filepath.Join("..", "..", "tasks"), t.TempDir(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.workerToken = strings.Repeat("e", 64)
+	server := httptest.NewServer(a)
+	defer server.Close()
+	for _, body := range []string{`{"task":"001-fix-function"}`, `{"task":"001-fix-function","agent":"codex"}`} {
+		if response := webRequest(a, "POST", "/api/jobs", body); response.Code != 202 {
+			t.Fatal(response.Code, response.Body.String())
+		}
+	}
+	worker := remoteWorker{server: server.URL, token: a.workerToken, id: "codex-only", agents: []string{"codex"}, client: server.Client()}
+	claim, err := worker.claim(context.Background())
+	if err != nil || claim == nil || claim.Agent != "codex" {
+		t.Fatalf("codex-only claim: %+v %v", claim, err)
+	}
+	if next, err := worker.claim(context.Background()); err != nil || next != nil {
+		t.Fatalf("codex worker claimed Claude job: %+v %v", next, err)
+	}
+	if status, err := worker.post(context.Background(), "/api/worker/claim", map[string]any{"worker_id": "bad", "agents": []string{"unknown"}}, nil); status != 400 || err == nil {
+		t.Fatalf("invalid capability accepted: %d %v", status, err)
+	}
+	worker.agents = []string{"claude-code"}
+	claim, err = worker.claim(context.Background())
+	if err != nil || claim == nil || claim.Agent != "claude-code" {
+		t.Fatalf("Claude-only claim: %+v %v", claim, err)
+	}
+}
+
 func TestRunningCancellationReachesWorker(t *testing.T) {
 	a, err := newWebApp(filepath.Join("..", "..", "tasks"), t.TempDir(), t.TempDir())
 	if err != nil {
