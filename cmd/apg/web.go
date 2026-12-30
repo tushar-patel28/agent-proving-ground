@@ -41,7 +41,11 @@ func newWebApp(tasksDir, tracesDir, outDir string) (*webApp, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load jobs: %w", err)
 	}
-	return &webApp{jobs: jobs, jobStore: store, tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault}, nil
+	a := &webApp{jobs: jobs, jobStore: store, tasksDir: tasksDir, tracesDir: tracesDir, outDir: outDir, observedDir: observedDefault}
+	if err := a.recoverJobs(time.Now().UTC()); err != nil {
+		return nil, fmt.Errorf("recover jobs: %w", err)
+	}
+	return a, nil
 }
 
 func runSelectedNativeTask(ctx context.Context, o runOpts, tk task, g *gate.Config) *trace.Trace {
@@ -137,6 +141,26 @@ func (a *webApp) tasks(w http.ResponseWriter) {
 	sendJSON(w, 200, items)
 }
 func (a *webApp) runs(w http.ResponseWriter) {
+	if err := a.recoverJobs(time.Now().UTC()); err != nil {
+		webError(w, 500, "cannot recover jobs")
+		return
+	}
+	a.mu.Lock()
+	uncommitted := map[string]bool{}
+	for _, j := range a.jobs {
+		if j.SchemaVersion != 1 {
+			continue
+		}
+		if j.RunID != "" && !j.ResultCommitted {
+			uncommitted[j.RunID] = true
+		}
+		for _, attempt := range j.Attempts {
+			if attempt.RunID != "" {
+				uncommitted[attempt.RunID] = true
+			}
+		}
+	}
+	a.mu.Unlock()
 	entries, err := os.ReadDir(a.tracesDir)
 	if errors.Is(err, os.ErrNotExist) {
 		sendJSON(w, 200, []any{})
@@ -153,6 +177,9 @@ func (a *webApp) runs(w http.ResponseWriter) {
 	items := []item{}
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		if uncommitted[strings.TrimSuffix(entry.Name(), ".json")] {
 			continue
 		}
 		f, err := os.Open(filepath.Join(a.tracesDir, entry.Name()))
@@ -188,6 +215,10 @@ func (a *webApp) runs(w http.ResponseWriter) {
 	sendJSON(w, 200, items)
 }
 func (a *webApp) listJobs(w http.ResponseWriter) {
+	if err := a.recoverJobs(time.Now().UTC()); err != nil {
+		webError(w, 500, "cannot recover jobs")
+		return
+	}
 	a.mu.Lock()
 	items := make([]webJob, 0, len(a.jobs))
 	for _, j := range a.jobs {
@@ -256,6 +287,10 @@ func (a *webApp) attachObserved(w http.ResponseWriter, r *http.Request) {
 func (a *webApp) job(w http.ResponseWriter, id string) {
 	if !runIDArg.MatchString(id) {
 		webError(w, 400, "invalid job ID")
+		return
+	}
+	if err := a.recoverJobs(time.Now().UTC()); err != nil {
+		webError(w, 500, "cannot recover jobs")
 		return
 	}
 	a.mu.Lock()
@@ -333,7 +368,7 @@ func (a *webApp) start(w http.ResponseWriter, r *http.Request) {
 		webError(w, 500, "cannot read task checker")
 		return
 	}
-	j := &webJob{SchemaVersion: 1, ID: hex.EncodeToString(b), Task: tk.ID, TaskVersion: version, CheckSHA256: hashBytes(check), Agent: req.Agent, State: jobQueued, StartedAt: time.Now().UTC(), Model: req.Model, MaxCostUSD: req.MaxCost, Settings: jobAgentSettings{Name: req.Agent, Mode: "native", Auth: "login", Model: req.Model, MaxCostUSD: req.MaxCost}}
+	j := &webJob{SchemaVersion: 1, ID: hex.EncodeToString(b), Task: tk.ID, TaskVersion: version, CheckSHA256: hashBytes(check), Agent: req.Agent, State: jobQueued, StartedAt: time.Now().UTC(), Model: req.Model, MaxCostUSD: req.MaxCost, Settings: jobAgentSettings{Name: req.Agent, Mode: "native", Auth: "login", Model: req.Model, MaxCostUSD: req.MaxCost}, MaxAttempts: defaultJobAttempts, AttemptTimeoutSeconds: int64((tk.Limits.Timeout + 2*setupTimeout + 3*time.Minute).Seconds())}
 	a.mu.Lock()
 	if err := a.jobStore.save(*j); err != nil {
 		a.mu.Unlock()
@@ -449,6 +484,20 @@ func webMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-ticker.C:
+				if err := app.recoverJobs(now.UTC()); err != nil {
+					fmt.Fprintf(stderr, "apg web: recover jobs: %v\n", err)
+				}
+			}
+		}
+	}()
 	server := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()

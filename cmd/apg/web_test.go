@@ -92,7 +92,7 @@ func TestWebWorkerEndToEndAndRestart(t *testing.T) {
 	if got := webRequest(a, "GET", "/api/runs/fixture-run/patch", ""); got.Code != 200 || got.Body.String() != "patch contents" {
 		t.Fatal(got.Code, got.Body.String())
 	}
-	if status, err := w.post(context.Background(), "/api/worker/jobs/"+job.ID+"/complete", map[string]string{"claim_id": claimed.ClaimID, "run_id": "fixture-run"}, nil); status != 409 || err == nil {
+	if status, err := w.post(context.Background(), "/api/worker/jobs/"+job.ID+"/complete", map[string]string{"claim_id": claimed.ClaimID, "run_id": "fixture-run"}, nil); status != 200 || err != nil {
 		t.Fatalf("duplicate final: %d %v", status, err)
 	}
 	restarted, err := newWebApp(tasks, a.tracesDir, a.outDir)

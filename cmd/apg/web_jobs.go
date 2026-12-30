@@ -18,11 +18,12 @@ import (
 )
 
 const (
-	jobQueued      = "queued"
-	jobRunning     = "running"
-	jobComplete    = "complete"
-	jobError       = "error"
-	jobInterrupted = "interrupted"
+	jobQueued          = "queued"
+	jobRunning         = "running"
+	jobComplete        = "complete"
+	jobError           = "error"
+	jobInterrupted     = "interrupted"
+	defaultJobAttempts = 3
 )
 
 type webJobArtifact struct {
@@ -45,30 +46,37 @@ type jobAttempt struct {
 	RunID     string           `json:"run_id"`
 	EventSeq  int              `json:"event_seq"`
 	Artifacts []webJobArtifact `json:"artifacts,omitempty"`
+	Reason    string           `json:"reason,omitempty"`
+	EndedAt   time.Time        `json:"ended_at,omitempty"`
 }
 
 type webJob struct {
-	SchemaVersion   int              `json:"schema_version"`
-	ID              string           `json:"id"`
-	Task            string           `json:"task"`
-	TaskVersion     string           `json:"task_version"`
-	CheckSHA256     string           `json:"check_sha256,omitempty"`
-	Settings        jobAgentSettings `json:"agent_settings"`
-	Agent           string           `json:"agent,omitempty"`
-	State           string           `json:"state"`
-	StartedAt       time.Time        `json:"started_at"`
-	EndedAt         *time.Time       `json:"ended_at,omitempty"`
-	RunID           string           `json:"run_id,omitempty"`
-	Model           string           `json:"model,omitempty"`
-	MaxCostUSD      float64          `json:"max_cost_usd,omitempty"`
-	Artifacts       []webJobArtifact `json:"artifacts,omitempty"`
-	Attempts        []jobAttempt     `json:"previous_attempts,omitempty"`
-	Error           string           `json:"error,omitempty"`
-	EventSeq        int              `json:"event_seq"`
-	CancelRequested bool             `json:"cancel_requested"`
-	ClaimID         string           `json:"claim_id,omitempty"`
-	WorkerID        string           `json:"worker_id,omitempty"`
-	LeaseUntil      *time.Time       `json:"lease_until,omitempty"`
+	SchemaVersion         int              `json:"schema_version"`
+	ID                    string           `json:"id"`
+	Task                  string           `json:"task"`
+	TaskVersion           string           `json:"task_version"`
+	CheckSHA256           string           `json:"check_sha256,omitempty"`
+	Settings              jobAgentSettings `json:"agent_settings"`
+	Agent                 string           `json:"agent,omitempty"`
+	State                 string           `json:"state"`
+	StartedAt             time.Time        `json:"started_at"`
+	EndedAt               *time.Time       `json:"ended_at,omitempty"`
+	RunID                 string           `json:"run_id,omitempty"`
+	Model                 string           `json:"model,omitempty"`
+	MaxCostUSD            float64          `json:"max_cost_usd,omitempty"`
+	Artifacts             []webJobArtifact `json:"artifacts,omitempty"`
+	Attempts              []jobAttempt     `json:"previous_attempts,omitempty"`
+	Error                 string           `json:"error,omitempty"`
+	EventSeq              int              `json:"event_seq"`
+	CancelRequested       bool             `json:"cancel_requested"`
+	ClaimID               string           `json:"claim_id,omitempty"`
+	WorkerID              string           `json:"worker_id,omitempty"`
+	LeaseUntil            *time.Time       `json:"lease_until,omitempty"`
+	AttemptDeadline       *time.Time       `json:"attempt_deadline,omitempty"`
+	AttemptTimeoutSeconds int64            `json:"attempt_timeout_seconds"`
+	Attempt               int              `json:"attempt"`
+	MaxAttempts           int              `json:"max_attempts"`
+	ResultCommitted       bool             `json:"result_committed"`
 }
 
 type webJobStore struct{ dir string }
@@ -145,8 +153,11 @@ func validateWebJob(j webJob) error {
 		return errors.New("unsupported job schema")
 	}
 	if j.SchemaVersion == 1 {
-		if !validSHA256(j.TaskVersion) || !validSHA256(j.CheckSHA256) || j.Settings.Name != j.Agent || j.Settings.Mode != "native" || j.Settings.Auth != "login" || j.EventSeq < 0 {
+		if !validSHA256(j.TaskVersion) || !validSHA256(j.CheckSHA256) || j.Settings.Name != j.Agent || j.Settings.Mode != "native" || j.Settings.Auth != "login" || j.EventSeq < 0 || j.Attempt < 0 || j.MaxAttempts < 0 || (j.MaxAttempts > 0 && j.Attempt > j.MaxAttempts) || j.AttemptTimeoutSeconds < 0 {
 			return errors.New("invalid worker job contract")
+		}
+		if j.ResultCommitted && j.State != jobComplete && j.State != jobError && j.State != jobInterrupted {
+			return errors.New("uncommitted job state has a result")
 		}
 		for _, artifact := range j.Artifacts {
 			if !validSHA256(artifact.SHA256) || artifact.Bytes < 0 {
@@ -179,13 +190,42 @@ func (s webJobStore) load(tracesDir, outDir string) (map[string]*webJob, error) 
 			return nil, err
 		}
 		var j webJob
-		if len(b) > 1<<20 || json.Unmarshal(b, &j) != nil || j.ID != id || validateWebJob(j) != nil || (j.Agent != "" && j.Agent != "claude-code" && j.Agent != "codex") {
+		if len(b) > 16<<20 || json.Unmarshal(b, &j) != nil || j.ID != id || validateWebJob(j) != nil || (j.Agent != "" && j.Agent != "claude-code" && j.Agent != "codex") {
 			return nil, fmt.Errorf("invalid job record %q", e.Name())
 		}
 		switch j.State {
 		case jobQueued, jobRunning, jobComplete, jobError, jobInterrupted:
 		default:
 			return nil, fmt.Errorf("invalid job state in %q", e.Name())
+		}
+		if j.SchemaVersion == 1 {
+			changed := false
+			if !j.ResultCommitted && j.ClaimID != "" && (j.State == jobComplete || j.State == jobError || j.State == jobInterrupted) && hasJobArtifact(j.Artifacts, "trace") {
+				j.ResultCommitted = true
+				changed = true
+			}
+			if j.MaxAttempts == 0 {
+				j.MaxAttempts = defaultJobAttempts
+				changed = true
+			}
+			if j.AttemptTimeoutSeconds == 0 {
+				j.AttemptTimeoutSeconds = int64((20 * time.Minute).Seconds())
+				changed = true
+			}
+			if j.State == jobRunning && j.Attempt == 0 {
+				j.Attempt = 1
+				changed = true
+			}
+			if j.State == jobRunning && j.AttemptDeadline == nil {
+				deadline := time.Now().UTC().Add(time.Duration(j.AttemptTimeoutSeconds) * time.Second)
+				j.AttemptDeadline = &deadline
+				changed = true
+			}
+			if changed {
+				if err := s.save(j); err != nil {
+					return nil, fmt.Errorf("upgrade job %s: %w", j.ID, err)
+				}
+			}
 		}
 		// Running jobs keep their lease across a web restart. A worker can
 		// finish its existing claim or reclaim the job when the lease expires.
@@ -281,6 +321,9 @@ func finishWebJob(j *webJob, tr *trace.Trace, writeErr error, tracesDir, outDir 
 	if tr != nil {
 		j.RunID = tr.RunID
 		j.Error = tr.Error
+		if writeErr == nil {
+			j.ResultCommitted = true
+		}
 	}
 	j.State = jobComplete
 	if tr == nil || tr.ExitReason == trace.ReasonError || writeErr != nil {

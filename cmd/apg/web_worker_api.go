@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
@@ -118,6 +119,10 @@ func (a *webApp) claimJob(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err := a.recoverJobsLocked(time.Now().UTC()); err != nil {
+		webError(w, 500, "cannot recover jobs")
+		return
+	}
 	list := make([]*webJob, 0, len(a.jobs))
 	for _, j := range a.jobs {
 		list = append(list, j)
@@ -125,7 +130,7 @@ func (a *webApp) claimJob(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(list, func(i, j int) bool { return list[i].StartedAt.Before(list[j].StartedAt) })
 	now := time.Now().UTC()
 	for _, j := range list {
-		if j.State != jobQueued && !(j.State == jobRunning && (j.LeaseUntil == nil || !j.LeaseUntil.After(now))) {
+		if j.State != jobQueued {
 			continue
 		}
 		if j.CancelRequested {
@@ -144,19 +149,31 @@ func (a *webApp) claimJob(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		old := *j
-		if j.RunID != "" {
-			j.Attempts = append(j.Attempts, jobAttempt{RunID: j.RunID, EventSeq: j.EventSeq, Artifacts: j.Artifacts})
+		if j.MaxAttempts == 0 {
+			j.MaxAttempts = defaultJobAttempts
+		}
+		if j.Attempt >= j.MaxAttempts {
+			webError(w, 500, "invalid queued attempt count")
+			return
 		}
 		j.State = jobRunning
+		j.Attempt++
 		j.ClaimID = hex.EncodeToString(b)
 		j.WorkerID = req.WorkerID
 		until := now.Add(workerLease)
 		j.LeaseUntil = &until
+		limit := time.Duration(j.AttemptTimeoutSeconds) * time.Second
+		if limit <= 0 {
+			limit = 20 * time.Minute
+		} // jobs queued before time limits were added
+		deadline := now.Add(limit)
+		j.AttemptDeadline = &deadline
 		// A new attempt has its own event journal and run ID. Previous evidence
 		// remains on disk under the previous run ID.
 		j.RunID = ""
 		j.EventSeq = 0
 		j.Artifacts = nil
+		j.Error = ""
 		if err := a.jobStore.save(*j); err != nil {
 			*j = old
 			webError(w, 500, "cannot save claim")
@@ -180,6 +197,11 @@ func (a *webApp) claimed(w http.ResponseWriter, id, claim string) (*webJob, bool
 	}
 	if j.State != jobRunning || claim == "" || j.ClaimID != claim {
 		webError(w, 409, "claim no longer owns job")
+		return nil, false
+	}
+	now := time.Now().UTC()
+	if j.LeaseUntil == nil || !j.LeaseUntil.After(now) || (j.AttemptDeadline != nil && !j.AttemptDeadline.After(now)) {
+		webError(w, 409, "claim expired")
 		return nil, false
 	}
 	return j, true
@@ -208,13 +230,16 @@ func (a *webApp) heartbeatJob(w http.ResponseWriter, r *http.Request, id string)
 		j.RunID = req.RunID
 	}
 	until := time.Now().UTC().Add(workerLease)
+	if j.AttemptDeadline != nil && until.After(*j.AttemptDeadline) {
+		until = *j.AttemptDeadline
+	}
 	j.LeaseUntil = &until
 	if err := a.jobStore.save(*j); err != nil {
 		*j = old
 		webError(w, 500, "cannot save heartbeat")
 		return
 	}
-	sendJSON(w, 200, map[string]any{"cancel_requested": j.CancelRequested, "lease_until": until})
+	sendJSON(w, 200, map[string]any{"cancel_requested": j.CancelRequested, "lease_until": until, "attempt_deadline": j.AttemptDeadline})
 }
 
 func (a *webApp) eventsJob(w http.ResponseWriter, r *http.Request, id string) {
@@ -247,12 +272,28 @@ func (a *webApp) eventsJob(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	defer f.Close()
+	var recorded map[int]eventstore.Event
 	for _, e := range req.Events {
 		if e.SchemaVersion != eventstore.SchemaVersion || e.StreamID != j.RunID || e.Seq < 1 || e.Seq > j.EventSeq+1 {
 			webError(w, 409, "event sequence mismatch")
 			return
 		}
 		if e.Seq <= j.EventSeq {
+			if recorded == nil {
+				stored, err := eventstore.Read(path)
+				if err != nil {
+					webError(w, 500, "cannot verify event replay")
+					return
+				}
+				recorded = make(map[int]eventstore.Event, len(stored))
+				for _, prior := range stored {
+					recorded[prior.Seq] = prior
+				}
+			}
+			if prior, ok := recorded[e.Seq]; !ok || !reflect.DeepEqual(prior, e) {
+				webError(w, 409, "event replay differs from stored event")
+				return
+			}
 			continue
 		}
 		if err := eventstore.Append(f, e); err != nil {
@@ -388,6 +429,10 @@ func (a *webApp) completeJob(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if existing := a.jobs[id]; existing != nil && (existing.State == jobComplete || existing.State == jobError || existing.State == jobInterrupted) && existing.ClaimID == req.ClaimID && existing.RunID == req.RunID {
+		sendJSON(w, 200, existing)
+		return
+	}
 	j, ok := a.claimed(w, id, req.ClaimID)
 	if !ok {
 		return
