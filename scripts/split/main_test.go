@@ -65,7 +65,7 @@ func TestV2ExtendsV1WithoutRelabeling(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, err := os.ReadFile(filepath.Join(root, "split.json"))
+	current, err := os.ReadFile(filepath.Join(root, "split-v2.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +82,11 @@ func TestV2ExtendsV1WithoutRelabeling(t *testing.T) {
 	}
 	if err := json.Unmarshal(current, &v2); err != nil {
 		t.Fatal(err)
+	}
+	v2sum := sha256.Sum256(current)
+	const publishedV2SHA = "0cb7e2cd375a0fed4b5f1a7d24f1b3c0f6a5998b519f11108dc16f6d060d4be8"
+	if hex.EncodeToString(v2sum[:]) != publishedV2SHA {
+		t.Fatal("archived v2 split differs from the published benchmark")
 	}
 	sum := sha256.Sum256(old)
 	if v2.Version != 2 || v2.BasedOn != "split-v1.json" || v2.BaseSHA != hex.EncodeToString(sum[:]) {
@@ -100,12 +105,106 @@ func TestV2ExtendsV1WithoutRelabeling(t *testing.T) {
 		seen[id]++
 	}
 	for _, id := range ids {
+		if id[:3] > "022" {
+			continue
+		}
 		if seen[id] != 1 {
 			t.Errorf("task %s appears %d times in v2", id, seen[id])
 		}
 	}
-	if len(seen) != len(ids) {
-		t.Errorf("v2 lists %d tasks but found %d directories", len(seen), len(ids))
+	if len(seen) != 22 {
+		t.Errorf("v2 lists %d tasks, want 22", len(seen))
+	}
+}
+
+func TestV3ReplacesFlawedCasesWithoutRelabeling(t *testing.T) {
+	root := filepath.Join("..", "..", "tasks")
+	old, err := os.ReadFile(filepath.Join(root, "split-v2.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, err := os.ReadFile(filepath.Join(root, "split.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v2 Split
+	var v3 struct {
+		Version      int      `json:"version"`
+		BasedOn      string   `json:"based_on"`
+		BaseSHA      string   `json:"base_split_sha256"`
+		Dev          []string `json:"dev"`
+		HeldOut      []string `json:"held_out"`
+		Replacements []struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+			Set  string `json:"set"`
+		} `json:"replacements"`
+	}
+	if err := json.Unmarshal(old, &v2); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(current, &v3); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(old)
+	if v3.Version != 3 || v3.BasedOn != "split-v2.json" || v3.BaseSHA != hex.EncodeToString(sum[:]) {
+		t.Errorf("v3 does not identify its frozen base: %+v", v3)
+	}
+	want := map[string]string{
+		"012-wrong-test":  "023-wrong-test-v3",
+		"013-needs-network": "024-settings-json-v3",
+		"014-needs-git":     "025-release-metadata-v3",
+		"015-tiny-budget":  "026-geo-repair-v3",
+	}
+	if len(v3.Replacements) != len(want) {
+		t.Fatalf("got %d replacements, want %d", len(v3.Replacements), len(want))
+	}
+	for _, r := range v3.Replacements {
+		if want[r.From] != r.To {
+			t.Errorf("unexpected replacement %s -> %s", r.From, r.To)
+		}
+		delete(want, r.From)
+		expectedSet := "held_out"
+		for _, id := range v2.Dev {
+			if id == r.From {
+				expectedSet = "dev"
+			}
+		}
+		if r.Set != expectedSet {
+			t.Errorf("replacement %s claims set %q, want %q", r.From, r.Set, expectedSet)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing replacements: %v", want)
+	}
+	replace := map[string]string{
+		"012-wrong-test": "023-wrong-test-v3", "013-needs-network": "024-settings-json-v3",
+		"014-needs-git": "025-release-metadata-v3", "015-tiny-budget": "026-geo-repair-v3",
+	}
+	transform := func(ids []string) []string {
+		out := append([]string{}, ids...)
+		for i, id := range out {
+			if next, ok := replace[id]; ok {
+				out[i] = next
+			}
+		}
+		return out
+	}
+	if !reflect.DeepEqual(v3.Dev, transform(v2.Dev)) || !reflect.DeepEqual(v3.HeldOut, transform(v2.HeldOut)) {
+		t.Fatal("v3 changed an assignment besides the four documented replacements")
+	}
+	seen := map[string]bool{}
+	for _, id := range append(append([]string{}, v3.Dev...), v3.HeldOut...) {
+		if seen[id] {
+			t.Errorf("duplicate task %s", id)
+		}
+		seen[id] = true
+		if _, err := os.Stat(filepath.Join(root, id, "contract.json")); err != nil {
+			t.Errorf("task %s is missing: %v", id, err)
+		}
+	}
+	if len(seen) != 22 {
+		t.Errorf("v3 lists %d tasks, want 22", len(seen))
 	}
 }
 

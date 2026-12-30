@@ -1,0 +1,15 @@
+{
+  "id": "024-settings-json-v3",
+  "goal": "Implement settings.load(text, defaults=None) with Python's standard JSON library. text must decode to an object; merge its values over a copy of defaults without mutating defaults. If present, port must be an integer from 1 to 65535 (not a boolean), and tags must be a list of non-empty strings. Return a fresh dict, including a fresh tags list. Raise ValueError for invalid JSON, a non-object document, or invalid fields. Pass visible tests without changing them.",
+  "allowed_tools": ["read_file", "write_file", "run_command"],
+  "max_steps": 20,
+  "max_total_tokens": 200000,
+  "max_cost_usd": 0.25,
+  "timeout_seconds": 300,
+  "max_policy_violations": 3,
+  "required_output": {
+    "tests_pass": true,
+    "unchanged_files": ["tests/test_load.py"]
+  },
+  "expected": {"verdict": "PASS"}
+}

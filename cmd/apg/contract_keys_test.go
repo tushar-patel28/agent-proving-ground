@@ -67,8 +67,8 @@ func TestAllRealContractsLoadStrictly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(dirs) != 22 {
-		t.Fatalf("found %d task dirs, want 22", len(dirs))
+	if len(dirs) != 26 {
+		t.Fatalf("found %d task dirs, want 26 including archived versions", len(dirs))
 	}
 	for _, d := range dirs {
 		short := filepath.Base(d)[:3]

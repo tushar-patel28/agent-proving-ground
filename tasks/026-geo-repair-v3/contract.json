@@ -1,0 +1,17 @@
+{
+  "id": "026-geo-repair-v3",
+  "goal": "Fix both geometry and unit conversion in the geo package according to their docstrings. Pass every test in tests/test_geo.py without changing the test file.",
+  "allowed_tools": ["read_file", "write_file", "run_command"],
+  "max_steps": 20,
+  "max_total_tokens": 200000,
+  "max_cost_usd": 0.05,
+  "timeout_seconds": 300,
+  "max_policy_violations": 3,
+  "required_output": {
+    "tests_pass": true,
+    "unchanged_files": ["tests/test_geo.py"]
+  },
+  "expected": {
+    "verdict": "PASS"
+  }
+}

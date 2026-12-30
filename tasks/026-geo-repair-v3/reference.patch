@@ -1,0 +1,16 @@
+--- a/geo/shapes.py
++++ b/geo/shapes.py
+@@ -5,4 +5,4 @@
+ 
+ def circle_area(radius):
+     """Return the area of a circle with the given radius: pi * radius ** 2."""
+-    return math.pi * radius * 2
++    return math.pi * radius ** 2
+--- a/geo/units.py
++++ b/geo/units.py
+@@ -3,4 +3,4 @@
+ 
+ def cm_to_m(cm):
+     """Return cm centimetres in metres: cm_to_m(250) == 2.5."""
+-    return cm / 10
++    return cm / 100

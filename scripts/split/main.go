@@ -1,6 +1,6 @@
 // Command split reproduces the original 16-task dev / held-out draw from a
 // seed. The v1 draw is archived as tasks/split-v1.json; tasks/split.json is
-// the active, expanded v2 benchmark.
+// the active, authored v3 benchmark.
 //
 //	go run ./scripts/split -seed 42
 //
@@ -80,7 +80,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "split:", err)
 		os.Exit(1)
 	}
-	// v2 tasks are an authored extension, not part of the historical draw.
+	// Later tasks are authored extensions, not part of the historical draw.
 	original := ids[:0]
 	for _, id := range ids {
 		if id[:3] <= "016" {

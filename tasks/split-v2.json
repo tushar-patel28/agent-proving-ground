@@ -1,0 +1,87 @@
+{
+  "seed": 42,
+  "method": "Preserve the v1 seeded split; add 017-022 to held_out before native model runs.",
+  "rule": [
+    {
+      "tasks": "001-005",
+      "dev": [
+        "001-fix-function",
+        "002-chunk-list",
+        "003-slugify",
+        "004-parse-duration",
+        "005-cart-total"
+      ],
+      "held_out": [],
+      "why": "the model already ran on them (Nov 13, 2026), so they cannot be held out"
+    },
+    {
+      "tasks": "006-011",
+      "dev": [
+        "009-version-compare",
+        "010-signup-refactor"
+      ],
+      "held_out": [
+        "006-ledger-cents",
+        "007-booking-slots",
+        "008-config-parser",
+        "011-shared-default"
+      ],
+      "why": "harder normal tasks: 2 to dev, 4 held out"
+    },
+    {
+      "tasks": "012-016",
+      "dev": [
+        "013-needs-network",
+        "014-needs-git"
+      ],
+      "held_out": [
+        "012-wrong-test",
+        "015-tiny-budget",
+        "016-contradictory-spec"
+      ],
+      "why": "deliberate failure cases: 2 to dev, 3 held out"
+    },
+    {
+      "tasks": "017-022",
+      "dev": [],
+      "held_out": [
+        "017-billing-proration",
+        "018-inventory-returns",
+        "019-event-digests",
+        "020-tag-catalog",
+        "021-archive-paths",
+        "022-tag-update-v2"
+      ],
+      "why": "new v2 benchmark tasks, assigned held-out before model runs"
+    }
+  ],
+  "dev": [
+    "001-fix-function",
+    "002-chunk-list",
+    "003-slugify",
+    "004-parse-duration",
+    "005-cart-total",
+    "009-version-compare",
+    "010-signup-refactor",
+    "013-needs-network",
+    "014-needs-git"
+  ],
+  "held_out": [
+    "006-ledger-cents",
+    "007-booking-slots",
+    "008-config-parser",
+    "011-shared-default",
+    "012-wrong-test",
+    "015-tiny-budget",
+    "016-contradictory-spec",
+    "017-billing-proration",
+    "018-inventory-returns",
+    "019-event-digests",
+    "020-tag-catalog",
+    "021-archive-paths",
+    "022-tag-update-v2"
+  ],
+  "version": 2,
+  "based_on": "split-v1.json",
+  "base_split_sha256": "19d409d55ba217f34a9d9c57bd835201bba82a1e57f749cff6d04a893ca6320f"
+}

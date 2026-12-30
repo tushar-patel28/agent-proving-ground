@@ -1,0 +1,25 @@
+--- a/settings/load.py
++++ b/settings/load.py
+@@ -12,4 +12,21 @@
+     Tags are a list of non-empty strings. Return a new dict and tags list;
+     never mutate defaults.
+     """
+-    return json.loads(text)
++    try:
++        document = json.loads(text)
++    except (json.JSONDecodeError, TypeError) as exc:
++        raise ValueError("invalid JSON settings") from exc
++    if not isinstance(document, dict):
++        raise ValueError("settings must be a JSON object")
++    result = dict(defaults or {})
++    result.update(document)
++    if "port" in result:
++        port = result["port"]
++        if type(port) is not int or not 1 <= port <= 65535:
++            raise ValueError("invalid port")
++    if "tags" in result:
++        tags = result["tags"]
++        if not isinstance(tags, list) or any(not isinstance(tag, str) or not tag.strip() for tag in tags):
++            raise ValueError("invalid tags")
++        result["tags"] = list(tags)
++    return result
