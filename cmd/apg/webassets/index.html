@@ -2,44 +2,115 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Agent Proving Ground</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101c2d">
+  <title>Agent Proving Ground · Workspace</title>
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <header><div class="brand">APG <span>Agent Proving Ground</span></div><div class="badge">LOCAL · CODING AGENTS</div></header>
-  <main>
-    <aside>
-      <section>
-        <h2>New experiment</h2>
-        <label for="task">Task</label><select id="task"></select>
-        <label for="agent">Agent</label><select id="agent"><option value="claude-code">Claude Code</option><option value="codex">Codex CLI</option></select>
-        <label for="model">Model <small>optional</small></label><input id="model" placeholder="Agent default">
-        <label for="cost" id="cost-label">Estimated cost cap · USD</label><input id="cost" type="number" min="0.01" max="10" step="0.01" value="0.50">
-        <button id="start">Start experiment</button>
-        <p class="hint">Runs the selected agent with its native tools in an isolated container. APG checks the final changes in a separate container. Codex CLI reports token usage but no cost estimate or cost cap.</p>
-        <p id="message" role="status"></p>
-      </section>
-      <section>
-        <h2>Observe a project</h2>
-        <label for="project">Local project folder</label><input id="project" placeholder="/absolute/path/to/project">
-        <button id="connect">Connect project</button>
-        <p class="hint">Adds APG's local hooks to this project's Claude Code settings. Start a new Claude Code session there to see it below.</p>
-        <p id="observe-message" role="status"></p>
-      </section>
-      <section><h2>Observed sessions</h2><div id="observed"></div></section>
-      <section><h2>Controlled experiments</h2><div id="runs"></div></section>
-    </aside>
-    <article>
-      <div id="empty"><h1>See what the agent did.</h1><p>Start an experiment, connect a project, or choose a session. Tool calls, changes, and evaluation status appear here.</p></div>
-      <div id="detail" hidden>
-        <div class="top"><div><div class="eyebrow" id="runid"></div><h1 id="title"></h1><button id="cancel" hidden>Cancel experiment</button></div><div id="verdict" class="verdict"></div></div>
-        <div class="metrics" id="metrics"></div>
-        <div class="tabs"><button data-tab="activity" class="selected">Activity</button><button data-tab="changes">Changes</button><button data-tab="evaluation">Evaluation</button></div>
-        <div id="activity" class="panel"></div><pre id="changes" class="panel" hidden></pre><div id="evaluation" class="panel" hidden></div>
+  <header class="app-header">
+    <div class="identity">
+      <div class="mark" aria-hidden="true">A<span>/</span>P</div>
+      <div><strong>Agent Proving Ground</strong><small>Experiment workspace</small></div>
+    </div>
+    <div class="header-meta"><span class="header-dot" aria-hidden="true"></span> Local dashboard <span class="header-separator"></span> <span id="header-count">Loading runs…</span></div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Workspace controls">
+      <div class="side-heading">
+        <span class="overline">WORKSPACE</span>
+        <h1>Explore agent work</h1>
+        <p>Run a controlled task or inspect an agent session you observed.</p>
       </div>
-    </article>
-  </main>
+
+      <div class="mode-switch" role="group" aria-label="Choose an action">
+        <button type="button" class="selected" data-mode="experiment" aria-pressed="true">Run experiment</button>
+        <button type="button" data-mode="observe" aria-pressed="false">Observe project</button>
+      </div>
+
+      <form id="experiment-form" class="action-card">
+        <div class="card-heading"><span class="card-icon" aria-hidden="true">01</span><div><strong>New controlled run</strong><small>Agent and evaluator run in separate containers</small></div></div>
+        <label for="task">Task</label>
+        <select id="task" required><option value="">Loading tasks…</option></select>
+        <p id="task-help" class="field-help">Choose a task to see its goal and time limit.</p>
+        <div class="field-row">
+          <div><label for="agent">Agent</label><select id="agent"><option value="claude-code">Claude Code</option><option value="codex">Codex CLI</option></select></div>
+          <div><label for="model">Model <span class="optional">optional</span></label><input id="model" placeholder="Agent default" autocomplete="off"></div>
+        </div>
+        <div id="cost-field"><label for="cost">Estimated cost cap <span class="optional">USD · Claude only</span></label><input id="cost" type="number" min="0.01" max="10" step="0.01" value="0.50"></div>
+        <button id="start" class="button primary" type="submit">Start experiment <span aria-hidden="true">↗</span></button>
+        <p class="form-footnote">A worker picks up the task. You can watch its activity here and cancel it while it runs.</p>
+        <p id="message" class="form-message" role="status" aria-live="polite"></p>
+      </form>
+
+      <form id="observe-form" class="action-card" hidden>
+        <div class="card-heading"><span class="card-icon" aria-hidden="true">02</span><div><strong>Observe a local project</strong><small>Claude Code runs in its normal environment</small></div></div>
+        <label for="project">Project folder</label>
+        <input id="project" placeholder="/absolute/path/to/project" autocomplete="off">
+        <p class="field-help">APG adds local hooks and records new Claude Code sessions in this folder.</p>
+        <button id="connect" class="button primary" type="submit">Connect project <span aria-hidden="true">↗</span></button>
+        <p class="form-footnote">Observed work is not isolated and has no controlled PASS or FAIL verdict.</p>
+        <p id="observe-message" class="form-message" role="status" aria-live="polite"></p>
+      </form>
+
+      <section class="library" aria-labelledby="library-title">
+        <div class="library-heading"><div><span class="overline">EVIDENCE LIBRARY</span><h2 id="library-title">Recent work</h2></div><span id="record-count" class="count">0</span></div>
+        <label class="sr-only" for="record-search">Search runs and sessions</label>
+        <input id="record-search" type="search" placeholder="Search task, agent, or project" autocomplete="off">
+        <div class="filter-bar" role="group" aria-label="Filter records">
+          <button type="button" data-filter="all" class="selected" aria-pressed="true">All</button>
+          <button type="button" data-filter="active" aria-pressed="false">Active</button>
+          <button type="button" data-filter="finished" aria-pressed="false">Finished</button>
+          <button type="button" data-filter="observed" aria-pressed="false">Observed</button>
+        </div>
+        <div id="records" class="record-list" aria-live="polite"><p class="muted">Loading records…</p></div>
+      </section>
+    </aside>
+
+    <main class="workspace">
+      <div id="empty" class="welcome">
+        <div class="welcome-top"><span class="overline">START HERE</span><span class="live-mark">● &nbsp; READY TO EXPLORE</span></div>
+        <div class="welcome-hero">
+          <div class="hero-glyph" aria-hidden="true"><span>01</span><span>→</span><span>02</span><span>→</span><span>03</span></div>
+          <h2>Understand what the agent actually did.</h2>
+          <p>APG puts the agent’s actions, code changes, and independent check in one place. Choose a task to start, or open a record from the library.</p>
+        </div>
+        <div class="welcome-grid">
+          <div><span class="step-index">01 / EXECUTE</span><h3>Start a task</h3><p>Pick Claude Code or Codex CLI. A separate worker runs the agent in an isolated container.</p></div>
+          <div><span class="step-index">02 / INSPECT</span><h3>Follow the work</h3><p>See tool activity as it arrives, then review the saved patch and frozen files.</p></div>
+          <div><span class="step-index">03 / EVALUATE</span><h3>Read the result</h3><p>A separate evaluator checks the final output and records a versioned finding.</p></div>
+        </div>
+        <div id="overview-counts" class="overview-counts"></div>
+      </div>
+
+      <div id="detail" class="detail" hidden>
+        <div class="detail-header">
+          <div><div id="detail-kicker" class="overline"></div><h2 id="title"></h2><p id="detail-description"></p></div>
+          <div class="detail-actions"><span id="verdict" class="status-pill"></span><button id="cancel" class="button outline danger" type="button" hidden>Cancel run</button></div>
+        </div>
+        <div id="progress" class="progress" aria-label="Experiment progress"></div>
+        <div id="metrics" class="metrics"></div>
+        <nav class="tabs" aria-label="Evidence views">
+          <button type="button" data-tab="activity" class="selected" aria-selected="true">Activity <span id="activity-count" class="tab-count"></span></button>
+          <button type="button" data-tab="changes" aria-selected="false">Changes <span id="change-count" class="tab-count"></span></button>
+          <button type="button" data-tab="evaluation" aria-selected="false">Evaluation</button>
+        </nav>
+        <section id="activity-panel" class="evidence-panel" aria-label="Activity">
+          <div class="panel-heading"><div><h3>Agent timeline</h3><p>Reported actions and run milestones, in order.</p></div><div class="filter-bar activity-filters" role="group" aria-label="Filter activity"><button type="button" data-activity-filter="all" class="selected" aria-pressed="true">All</button><button type="button" data-activity-filter="tools" aria-pressed="false">Tools</button><button type="button" data-activity-filter="checks" aria-pressed="false">Checks</button></div></div>
+          <div id="activity" class="timeline"></div>
+        </section>
+        <section id="changes-panel" class="evidence-panel" aria-label="Changes" hidden>
+          <div class="panel-heading"><div><h3>Saved changes</h3><p>Patch exported from the frozen workspace. It is not applied to this project.</p></div><span id="changes-summary" class="subtle-badge"></span></div>
+          <div id="changes" class="diff-view"></div>
+        </section>
+        <section id="evaluation-panel" class="evidence-panel" aria-label="Evaluation" hidden>
+          <div class="panel-heading"><div><h3>Independent evaluation</h3><p>The evaluator checks the saved output in a separate container.</p></div></div>
+          <div id="evaluation" class="evaluation-content"></div>
+        </section>
+      </div>
+    </main>
+  </div>
   <script src="/app.js" defer></script>
 </body>
 </html>
