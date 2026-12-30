@@ -1,7 +1,7 @@
 # Local web UI
 
-The web UI runs on your computer and starts Claude Code or Codex CLI native-container
-experiments using the selected agent's dedicated container login. It shows live reported
+The web UI queues Claude Code or Codex CLI native-container experiments. A separate
+worker process claims them using its dedicated container login. It shows live reported
 activity, the exported patch, and the result from APG's separate evaluator.
 It can also observe Claude Code sessions you start in connected local projects.
 
@@ -10,23 +10,53 @@ From the repository root:
 ```sh
 go build -o bin/apg ./cmd/apg
 ./bin/apg web
+# In a second terminal, from the same checkout:
+./bin/apg worker --token-file traces/worker-token
 ```
 
 Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose an agent and task and
 select **Start experiment**. You can leave the page open while the run finishes.
 Controlled experiments require the [native Claude Code setup](native-claude-code.md#setup-and-claude-code-login) or [Codex CLI setup](native-codex.md#setup)
-and Docker Desktop. Connecting a project for observation does not require
+and Docker on the worker. The web server does not run agent or evaluator containers. Connecting a project for observation does not require
 those containers or the APG container login.
 Recent native runs already stored under `traces/` appear in the sidebar. The
 **Activity** tab shows the selected CLI's reported items and results; **Changes**
 shows the pending patch; **Evaluation** shows the independent checker outcome.
-Experiment jobs are saved under `traces/jobs/` as they start, receive a run ID,
-and finish. Restarting APG keeps completed jobs and their links to traces,
-events, and patches. If APG stopped before a final trace was saved, the job
-appears as **interrupted** and any event journal already written remains
-viewable. An interrupted job has no final verdict. APG permits one server at a
-time for a given traces directory, so a second server cannot mistake a live
-job for an interrupted one.
+Experiment jobs are saved under `traces/jobs/` when queued, claimed, and
+finished. The worker heartbeats while running and sends events and artifacts
+to the server. A web server restart keeps its jobs and claims. If a worker
+stops, its 30-second lease expires and another worker can claim the job; only
+one claim can publish the final result. Earlier event evidence remains under
+its original run ID. A retry can still repeat agent execution and incur model
+cost if the first attempt ended before its result was committed. Cancel a
+queued or running job from the dashboard. A running worker sees the request on
+its next heartbeat and stops the agent, then uploads any final evidence.
+APG permits one server at a time for a given traces directory.
+
+## Worker on another machine
+
+Install the same APG checkout and task set on the worker machine, build APG,
+prepare the Docker images, and sign in to the selected CLI there. APG checks
+the task and checker fingerprints before execution. The worker needs its own
+`traces/` and `out/` directories; it uploads the event journal, trace, patch,
+frozen output, and evaluation records to the web server. The evaluator
+container receives no agent login credentials.
+
+The server listens on loopback. Create a private SSH tunnel from the worker
+machine to the machine running `apg web`, and copy the server's
+`traces/worker-token` file privately to the worker. For example, on the worker:
+
+```sh
+ssh -N -L 8765:127.0.0.1:8765 user@dashboard-machine
+# In another terminal on the worker, from the APG checkout:
+./bin/apg worker --server http://127.0.0.1:8765 --token-file /private/path/worker-token
+```
+
+The token grants claim and upload access, so keep it private and do not put it
+in Git. Plain HTTP worker connections are accepted only through a local
+loopback address; a direct network address requires HTTPS. The web UI itself
+remains local and single-user; this is a remote execution handoff, not a
+public hosted service.
 
 ## Observe a project
 
@@ -76,8 +106,8 @@ tool text, but this is not a general secret scanner. Do not share `observed/`
 without review.
 
 The server binds only to `127.0.0.1` and accepts experiment requests only from
-its own page. It runs one experiment at a time. Stop it with Ctrl-C. The login
-remains in the selected agent's dedicated Docker volume, and the page never requests or
+its own page. Stop it with Ctrl-C. The login
+remains in the selected agent's dedicated Docker volume on the worker, and the page never requests or
 displays credentials. The cost field applies only to Claude Code and is its estimated USD cap, which
 can overshoot and is not a billing guarantee. APG saves a pending patch for
 review; starting a run does not apply it to this repository.

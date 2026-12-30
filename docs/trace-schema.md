@@ -1,4 +1,4 @@
-# APG v1 data formats
+# APG data formats
 
 APG keeps execution evidence and evaluation findings separately. This page describes the current on-disk records; the Go structs and validators are the exact format definitions.
 
@@ -11,7 +11,29 @@ APG keeps execution evidence and evaluation findings separately. This page descr
 | Evaluation manifest and findings | `out/<run-id>/evaluation-manifest.json`, `out/<run-id>/evaluations/` | `cmd/apg/evaluation_records.go` |
 | Observed session evidence | `observed/` | Claude Code project hooks |
 
-These directories are local and ignored by Git. Treat them as potentially sensitive project data.
+These directories are ignored by Git. With a remote worker, the web server
+stores uploaded evidence in its own `traces/` and `out/` directories. Treat
+them as potentially sensitive project data.
+
+## Worker job contract
+
+`traces/jobs/<job-id>.json` uses `schema_version: 1`. It records the task ID,
+task fingerprint (`task_version`), checker hash (`check_sha256`), native agent
+settings (name, mode, auth, model, and applicable cost cap), state, timestamps,
+worker claim ID, lease deadline, run ID, previous attempt references, last accepted event sequence,
+cancellation request, error, and artifact SHA-256 hashes and byte counts.
+States are `queued`, `running`, `complete`, `error`, and `interrupted`. A worker
+must claim a queued job, renew its 30-second lease, and present that claim for
+every event, artifact, and final result. A stale claim cannot publish a
+result. The server commits one terminal result per job; a replayed completion
+is rejected. Event sequence numbers let the worker replay an upload after an
+uncertain response without appending it twice. The web server is the single
+writer of job records, and atomically replaces each record on disk.
+
+An expired claim can be reissued. A restarted worker may repeat execution,
+but it cannot create a second committed result for the same job. Partial
+events and artifacts remain available even when no final trace exists. Older
+dashboard jobs with no schema version retain their previous recovery behavior.
 
 ## Controlled trace
 

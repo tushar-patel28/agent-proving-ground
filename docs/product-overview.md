@@ -7,7 +7,7 @@ produce different kinds of evidence.
 
 ## Controlled experiments
 
-APG starts a task in a fresh container for the selected CLI. The agent keeps its native
+The dashboard queues a task and a separate worker starts a fresh container for the selected CLI. The worker can run on the same machine or connect from another machine through a private tunnel. The agent keeps its native
 tools and works in the task workspace. When it finishes or reaches a limit, APG
 freezes and exports the workspace. A separate container receives the snapshot
 and runs the task's checker without the agent's login, processes, or network.
@@ -41,7 +41,7 @@ contents are not shown. Observed sessions therefore have no APG verdict. See the
 |---|---|
 | `traces/<run-id>.json` | Final controlled-run trace and check result. |
 | `traces/<run-id>.events.jsonl` | Incremental selected events from a controlled run. |
-| `traces/jobs/<job-id>.json` | Durable web job state, run ID, and artifact links. |
+| `traces/jobs/<job-id>.json` | Durable job state, versioned task and checker, worker lease, cancellation request, event position, and artifact checksums. |
 | `out/<run-id>/` | Pending or approved patch, frozen output, and versioned evaluations. |
 | `observed/` | Locally captured events, frozen tracked-file copies, and optional evaluation findings. |
 
