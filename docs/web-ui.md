@@ -14,14 +14,20 @@ go build -o bin/apg ./cmd/apg
 ./bin/apg worker --token-file traces/worker-token
 ```
 
-Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose an agent and task and
-select **Start experiment**. You can leave the page open while the run finishes.
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Use **Run experiment** to choose
+an agent and task, then select **Start experiment**. The job appears in the
+evidence library with a queue and worker status. Use the library filters and
+search to find older runs and observed sessions. Opening a record shows its
+progress, reported activity, changed files, and independent evaluation. You
+can leave the page open while a worker finishes the run.
 Controlled experiments require the [native Claude Code setup](native-claude-code.md#setup-and-claude-code-login) or [Codex CLI setup](native-codex.md#setup)
 and Docker on the worker. The web server does not run agent or evaluator containers. Connecting a project for observation does not require
 those containers or the APG container login.
-Recent native runs already stored under `traces/` appear in the sidebar. The
+Recent runs already stored under `traces/` appear in the evidence library. The
 **Activity** tab shows the selected CLI's reported items and results; **Changes**
-shows the pending patch; **Evaluation** shows the independent checker outcome.
+groups the saved patch by file; **Evaluation** shows the independent checker
+outcome and any versioned rechecks. Observed sessions are labeled separately
+and do not receive a controlled verdict.
 Experiment jobs are saved under `traces/jobs/` when queued, claimed, and
 finished. The worker heartbeats while running and sends events and artifacts
 to the server. A web server restart keeps its jobs and claims. If a worker
@@ -64,7 +70,7 @@ public hosted service.
 
 ## Observe a project
 
-In **Observe a project**, enter the absolute path to a local project and choose
+Switch to **Observe project**, enter the absolute path to a local project, and choose
 **Connect project**. APG adds four command hooks to that project's
 `.claude/settings.local.json`: `SessionStart`, `PostToolUse`,
 `PostToolUseFailure`, and `SessionEnd`. Existing settings and hooks are retained;
