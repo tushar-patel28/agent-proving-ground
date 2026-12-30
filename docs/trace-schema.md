@@ -20,19 +20,26 @@ them as potentially sensitive project data.
 `traces/jobs/<job-id>.json` uses `schema_version: 1`. It records the task ID,
 task fingerprint (`task_version`), checker hash (`check_sha256`), native agent
 settings (name, mode, auth, model, and applicable cost cap), state, timestamps,
-worker claim ID, lease deadline, run ID, previous attempt references, last accepted event sequence,
+worker claim ID, lease and attempt deadlines, attempt count and limit, run ID,
+previous attempt references, last accepted event sequence, and whether a final
+result was committed,
 cancellation request, error, and artifact SHA-256 hashes and byte counts.
 States are `queued`, `running`, `complete`, `error`, and `interrupted`. A worker
 must claim a queued job, renew its 30-second lease, and present that claim for
-every event, artifact, and final result. A stale claim cannot publish a
-result. The server commits one terminal result per job; a replayed completion
-is rejected. Event sequence numbers let the worker replay an upload after an
-uncertain response without appending it twice. The web server is the single
+every event, artifact, and final result. A stale or timed-out claim cannot
+publish a result. The server commits one terminal result per job; replaying
+the same completion returns that result. Event sequence numbers and event
+identity let the worker replay an upload after an uncertain response without
+appending it twice. The web server is the single
 writer of job records, and atomically replaces each record on disk.
 
-An expired claim can be reissued. A restarted worker may repeat execution,
+The server requeues an expired claim on its recovery timer or at startup. It
+ends the job with an error after three expired attempts. A restarted worker
+may repeat execution,
 but it cannot create a second committed result for the same job. Partial
-events and artifacts remain available even when no final trace exists. Older
+events and artifacts remain available even when no final trace exists. A trace
+uploaded before completion remains attempt evidence and is not listed as a
+committed run. Older
 dashboard jobs with no schema version retain their previous recovery behavior.
 
 ## Controlled trace

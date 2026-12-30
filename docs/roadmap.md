@@ -98,7 +98,9 @@ longer the execution process. A separate worker claims jobs over an
 authenticated API, runs the existing native adapter and isolated containers,
 and uploads events, traces, frozen outputs, patches, and evaluation records.
 Leases, cancellation requests, artifact hashes, and one terminal commit per job
-are implemented and covered by local HTTP tests. Next, run an end-to-end
+are implemented. The server now requeues lost claims automatically, preserves
+their received events, fences expired workers, and stops after three attempts.
+Crash and replay cases are covered by local HTTP tests. Next, run an end-to-end
 experiment with the worker on a second machine, exercise worker crashes and
 network loss with real containers, and package the worker for easier setup.
 

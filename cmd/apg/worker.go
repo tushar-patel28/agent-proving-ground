@@ -32,6 +32,31 @@ type remoteWorker struct {
 	run                                            func(context.Context, runOpts, task, *gate.Config) *trace.Trace
 }
 
+type workerHTTPError struct {
+	Status  int
+	Message string
+}
+
+func (e workerHTTPError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Message) }
+
+type workerPermanentError struct{ error }
+
+func transientWorkerError(err error) bool {
+	var permanent workerPermanentError
+	if errors.As(err, &permanent) {
+		return false
+	}
+	var httpErr workerHTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr.Status >= 500 || httpErr.Status == 429
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var urlErr *url.Error
+	return errors.As(err, &urlErr) // connection loss or request timeout
+}
+
 func (w *remoteWorker) post(ctx context.Context, path string, payload any, result any) (int, error) {
 	b, err := json.Marshal(payload)
 	if err != nil {
@@ -50,10 +75,13 @@ func (w *remoteWorker) post(ctx context.Context, path string, payload any, resul
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return resp.StatusCode, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(body)))
+		return resp.StatusCode, workerHTTPError{Status: resp.StatusCode, Message: strings.TrimSpace(string(body))}
 	}
 	if result != nil && resp.StatusCode != 204 {
-		err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(result)
+		err = json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(result)
+		if err != nil {
+			return resp.StatusCode, workerHTTPError{Status: 503, Message: "incomplete worker response: " + err.Error()}
+		}
 	}
 	return resp.StatusCode, err
 }
@@ -75,9 +103,15 @@ func (w *remoteWorker) claim(ctx context.Context) (*webJob, error) {
 
 func (w *remoteWorker) heartbeat(ctx context.Context, j *webJob, runID string) (bool, error) {
 	var reply struct {
-		CancelRequested bool `json:"cancel_requested"`
+		CancelRequested bool       `json:"cancel_requested"`
+		LeaseUntil      time.Time  `json:"lease_until"`
+		AttemptDeadline *time.Time `json:"attempt_deadline"`
 	}
 	_, err := w.post(ctx, "/api/worker/jobs/"+j.ID+"/heartbeat", map[string]string{"claim_id": j.ClaimID, "run_id": runID}, &reply)
+	if err == nil {
+		j.LeaseUntil = &reply.LeaseUntil
+		j.AttemptDeadline = reply.AttemptDeadline
+	}
 	return reply.CancelRequested, err
 }
 
@@ -133,7 +167,7 @@ func (w *remoteWorker) upload(ctx context.Context, j *webJob, runID, kind, rel s
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return fmt.Errorf("upload %s: %s %s", rel, resp.Status, strings.TrimSpace(string(body)))
+		return workerHTTPError{Status: resp.StatusCode, Message: fmt.Sprintf("upload %s: %s", rel, strings.TrimSpace(string(body)))}
 	}
 	return nil
 }
@@ -141,24 +175,24 @@ func (w *remoteWorker) upload(ctx context.Context, j *webJob, runID, kind, rel s
 func (w *remoteWorker) execute(ctx context.Context, j *webJob) error {
 	tk, err := findTask(w.tasksDir, j.Task[:3])
 	if err != nil {
-		return err
+		return workerPermanentError{err}
 	}
 	version, err := taskVersion(tk)
 	if err != nil {
-		return err
+		return workerPermanentError{err}
 	}
 	if tk.ID != j.Task || version != j.TaskVersion {
-		return fmt.Errorf("task %s version differs from queued job: worker has %s, job requires %s", j.Task, version, j.TaskVersion)
+		return workerPermanentError{fmt.Errorf("task %s version differs from queued job: worker has %s, job requires %s", j.Task, version, j.TaskVersion)}
 	}
 	check, err := os.ReadFile(tk.Check)
 	if err != nil {
-		return err
+		return workerPermanentError{err}
 	}
 	if hashBytes(check) != j.CheckSHA256 {
-		return fmt.Errorf("task %s checker differs from queued job", j.Task)
+		return workerPermanentError{fmt.Errorf("task %s checker differs from queued job", j.Task)}
 	}
 	if j.Settings.Name != j.Agent || j.Settings.Mode != "native" || j.Settings.Auth != "login" {
-		return errors.New("unsupported job agent settings")
+		return workerPermanentError{errors.New("unsupported job agent settings")}
 	}
 	opts := runOpts{agent: j.Settings.Name, claudeMode: "native", claudeAuth: "login", claudeModel: j.Settings.Model, claudeMaxCost: j.Settings.MaxCostUSD, claudePermissions: "bypassPermissions", codexAuth: "login", codexModel: j.Settings.Model, tasksDir: w.tasksDir, tracesDir: w.tracesDir, outDir: w.outDir}
 	runCtx, cancel := context.WithCancel(ctx)
@@ -177,11 +211,16 @@ func (w *remoteWorker) execute(ctx context.Context, j *webJob) error {
 		select {
 		case id = <-runID:
 			hctx, c := context.WithTimeout(ctx, 10*time.Second)
-			_, err := w.heartbeat(hctx, j, id)
+			stop, err := w.heartbeat(hctx, j, id)
 			c()
 			if err != nil {
+				if !transientWorkerError(err) || j.LeaseUntil == nil || !j.LeaseUntil.After(time.Now()) {
+					cancel()
+					return err
+				}
+			}
+			if stop {
 				cancel()
-				return err
 			}
 		case <-ticker.C:
 			hctx, c := context.WithTimeout(ctx, 10*time.Second)
@@ -191,8 +230,11 @@ func (w *remoteWorker) execute(ctx context.Context, j *webJob) error {
 			}
 			c()
 			if herr != nil {
-				cancel()
-				return herr
+				if !transientWorkerError(herr) || j.LeaseUntil == nil || !j.LeaseUntil.After(time.Now()) {
+					cancel()
+					return herr
+				}
+				continue
 			}
 			if stop {
 				cancel()
@@ -207,55 +249,105 @@ func (w *remoteWorker) execute(ctx context.Context, j *webJob) error {
 			if tr.RunID != id || tr.TaskID != j.Task {
 				return errors.New("agent returned mismatched trace")
 			}
-			if _, err := trace.Write(w.tracesDir, tr); err != nil {
-				return err
-			}
-			uploadCtx, c := context.WithTimeout(ctx, 2*time.Minute)
-			defer c()
-			if _, err := w.heartbeat(uploadCtx, j, id); err != nil {
-				return err
-			}
-			if err := w.sendEvents(uploadCtx, j, id, &sent); err != nil {
-				return err
-			}
-			b, err := os.ReadFile(filepath.Join(w.tracesDir, id+".json"))
-			if err != nil {
-				return err
-			}
-			if err := w.upload(uploadCtx, j, id, "trace", "", b); err != nil {
-				return err
-			}
-			root := filepath.Join(w.outDir, id)
-			if err := filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
-				if errors.Is(walkErr, os.ErrNotExist) {
-					return nil
-				}
-				if walkErr != nil {
-					return walkErr
-				}
-				if d.IsDir() {
-					return nil
-				}
-				if !d.Type().IsRegular() {
-					return fmt.Errorf("unsupported output artifact %s", path)
-				}
-				rel, err := filepath.Rel(root, path)
-				if err != nil {
-					return err
-				}
-				b, err := os.ReadFile(path)
-				if err != nil {
-					return err
-				}
-				return w.upload(uploadCtx, j, id, "output", filepath.ToSlash(rel), b)
-			}); err != nil {
-				return err
-			}
-			_, err = w.post(uploadCtx, "/api/worker/jobs/"+j.ID+"/complete", map[string]string{"claim_id": j.ClaimID, "run_id": id}, nil)
-			return err
+			return w.finish(ctx, j, id, &sent, tr)
 		case <-ctx.Done():
 			cancel()
 			return ctx.Err()
+		}
+	}
+}
+
+func (w *remoteWorker) finish(ctx context.Context, j *webJob, runID string, sent *int, tr *trace.Trace) error {
+	if _, err := trace.Write(w.tracesDir, tr); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(10 * time.Minute)
+	if j.AttemptDeadline != nil {
+		deadline = *j.AttemptDeadline
+	}
+	uploadCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	keepaliveDone := make(chan struct{})
+	defer close(keepaliveDone)
+	// Uploading a large snapshot must not let the claim expire.
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-keepaliveDone:
+				return
+			case <-uploadCtx.Done():
+				return
+			case <-ticker.C:
+				hctx, c := context.WithTimeout(uploadCtx, 10*time.Second)
+				_, _ = w.post(hctx, "/api/worker/jobs/"+j.ID+"/heartbeat", map[string]string{"claim_id": j.ClaimID, "run_id": runID}, nil)
+				c()
+			}
+		}
+	}()
+	for {
+		err := w.publish(uploadCtx, j, runID, sent)
+		if err == nil || !transientWorkerError(err) {
+			return err
+		}
+		select {
+		case <-uploadCtx.Done():
+			return uploadCtx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func (w *remoteWorker) publish(ctx context.Context, j *webJob, runID string, sent *int) error {
+	if _, err := w.heartbeat(ctx, j, runID); err != nil {
+		return err
+	}
+	if err := w.sendEvents(ctx, j, runID, sent); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(filepath.Join(w.tracesDir, runID+".json"))
+	if err != nil {
+		return err
+	}
+	if err := w.upload(ctx, j, runID, "trace", "", b); err != nil {
+		return err
+	}
+	root := filepath.Join(w.outDir, runID)
+	if err := filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
+		if errors.Is(walkErr, os.ErrNotExist) {
+			return nil
+		}
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return fmt.Errorf("unsupported output artifact %s", path)
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return w.upload(ctx, j, runID, "output", filepath.ToSlash(rel), b)
+	}); err != nil {
+		return err
+	}
+	for {
+		_, err = w.post(ctx, "/api/worker/jobs/"+j.ID+"/complete", map[string]string{"claim_id": j.ClaimID, "run_id": runID}, nil)
+		if err == nil || !transientWorkerError(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
 		}
 	}
 }
@@ -300,7 +392,7 @@ func workerMain(args []string, stdout, stderr io.Writer) int {
 	if hostname == "" {
 		hostname = "worker"
 	}
-	w := remoteWorker{server: strings.TrimRight(*server, "/"), token: token, id: hostname, tasksDir: *tasks, tracesDir: *traces, outDir: *out, client: &http.Client{Timeout: 30 * time.Second}, run: runSelectedNativeTask}
+	w := remoteWorker{server: strings.TrimRight(*server, "/"), token: token, id: hostname, tasksDir: *tasks, tracesDir: *traces, outDir: *out, client: &http.Client{Timeout: 2 * time.Minute}, run: runSelectedNativeTask}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	for {
@@ -315,9 +407,11 @@ func workerMain(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "APG worker claimed %s (%s)\n", j.ID, j.Task)
 			if err := w.execute(ctx, j); err != nil {
 				fmt.Fprintf(stderr, "apg worker: job %s: %v\n", j.ID, err)
-				failureCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				_, _ = w.post(failureCtx, "/api/worker/jobs/"+j.ID+"/fail", map[string]string{"claim_id": j.ClaimID, "error": err.Error()}, nil)
-				cancel()
+				if !transientWorkerError(err) {
+					failureCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+					_, _ = w.post(failureCtx, "/api/worker/jobs/"+j.ID+"/fail", map[string]string{"claim_id": j.ClaimID, "error": err.Error()}, nil)
+					cancel()
+				}
 				if *once {
 					return exitError
 				}

@@ -25,10 +25,14 @@ shows the pending patch; **Evaluation** shows the independent checker outcome.
 Experiment jobs are saved under `traces/jobs/` when queued, claimed, and
 finished. The worker heartbeats while running and sends events and artifacts
 to the server. A web server restart keeps its jobs and claims. If a worker
-stops, its 30-second lease expires and another worker can claim the job; only
-one claim can publish the final result. Earlier event evidence remains under
-its original run ID. A retry can still repeat agent execution and incur model
-cost if the first attempt ended before its result was committed. Cancel a
+stops, its 30-second lease expires. The server automatically queues another
+attempt, even if no other worker is connected yet. A running attempt also has
+a fixed deadline that heartbeats cannot extend. APG allows up to three
+attempts; an exhausted job ends with an error. Only the current claim can
+publish the final result, and replaying that result is safe. Earlier event
+evidence remains under its original run ID and appears in the job's previous
+attempts. A retry can repeat agent execution and incur model cost if the first
+attempt ended before its result was committed. Cancel a
 queued or running job from the dashboard. A running worker sees the request on
 its next heartbeat and stops the agent, then uploads any final evidence.
 APG permits one server at a time for a given traces directory.
