@@ -28,7 +28,7 @@ In a second terminal, from the same checkout, start the execution worker:
 ./bin/apg worker --token-file traces/worker-token
 ```
 
-`claude-login` signs in to Claude Code inside APG's dedicated container using your own account. The web server queues experiments; the separate worker claims them and runs the agent and evaluator containers. Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/), choose a task, and select **Start experiment**. Inspect **Activity**, **Changes**, and **Evaluation** when it finishes. APG saves a patch for review; it does not apply it to your project. The worker can also run on another machine through a private tunnel; see [worker setup](docs/web-ui.md#worker-on-another-machine).
+`claude-login` signs in to Claude Code inside APG's dedicated container using your own account. The web server queues experiments; the separate worker claims them and runs the agent and evaluator containers. Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/), choose a task, and select **Start experiment**. Inspect **Activity**, **Changes**, and **Evaluation** when it finishes. APG saves a patch for review; it does not apply it to your project. To run the worker on another machine, use the [remote worker setup](docs/remote-worker.md).
 
 To select Codex CLI instead, build its [agent and proxy images](docs/native-codex.md), run `./bin/apg codex-login` in a terminal, and choose **Codex CLI** in the dashboard. Codex reports item events and token usage; its CLI does not report a cost estimate or enforce APG's turn and cost limits.
 
@@ -65,6 +65,7 @@ For contributors, run `go build ./...`, `go test -short ./...`, and `go vet ./..
 - [Native Claude Code experiments](docs/native-claude-code.md)
 - [Native Codex CLI experiments](docs/native-codex.md)
 - [Dashboard and monitoring](docs/web-ui.md)
+- [Remote worker setup](docs/remote-worker.md)
 - [Task definitions](docs/tasks.md)
 - [Data formats](docs/trace-schema.md)
 - [Experiment results and method](docs/experiments.md)

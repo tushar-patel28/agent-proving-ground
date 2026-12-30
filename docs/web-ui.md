@@ -45,28 +45,11 @@ APG permits one server at a time for a given traces directory.
 
 ## Worker on another machine
 
-Install the same APG checkout and task set on the worker machine, build APG,
-prepare the Docker images, and sign in to the selected CLI there. APG checks
-the task and checker fingerprints before execution. The worker needs its own
-`traces/` and `out/` directories; it uploads the event journal, trace, patch,
-frozen output, and evaluation records to the web server. The evaluator
-container receives no agent login credentials.
-
-The server listens on loopback. Create a private SSH tunnel from the worker
-machine to the machine running `apg web`, and copy the server's
-`traces/worker-token` file privately to the worker. For example, on the worker:
-
-```sh
-ssh -N -L 8765:127.0.0.1:8765 user@dashboard-machine
-# In another terminal on the worker, from the APG checkout:
-./bin/apg worker --server http://127.0.0.1:8765 --token-file /private/path/worker-token
-```
-
-The token grants claim and upload access, so keep it private and do not put it
-in Git. Plain HTTP worker connections are accepted only through a local
-loopback address; a direct network address requires HTTPS. The web UI itself
-remains local and single-user; this is a remote execution handoff, not a
-public hosted service.
+Use the [remote worker setup](remote-worker.md) to match the dashboard's task
+checkout, build the selected images, sign in on the worker, and run through a
+private SSH tunnel. APG checks task and checker fingerprints again when a job
+is claimed. The worker uploads its event journal, trace, patch, frozen output,
+and evaluation records; the evaluator receives no agent login credentials.
 
 ## Observe a project
 

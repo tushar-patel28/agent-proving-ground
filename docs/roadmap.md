@@ -37,7 +37,7 @@ to call this local project complete.
 | Capability | Current state | Main gap |
 | --- | --- | --- |
 | Agent adapters | Built-in loop, constrained Claude Code, native Claude Code, and [native Codex CLI](native-codex.md) use the run-level contract for configuration, capabilities, cancellation, events, and artifacts. A live Codex task passed through the same journal and independent evaluation path. | Prove the contract on remote workers and an agent with only logs or final artifacts. |
-| Controlled runs | Claude Code and Codex CLI run in isolated agent containers on a separate worker process, including a worker on another machine connected through a private tunnel. APG freezes each workspace and evaluates it in a separate container. | Workers still need Docker, a matching task checkout, and their own login. Remote operation needs a manual tunnel and has not yet been exercised on a second physical machine. |
+| Controlled runs | Claude Code and Codex CLI run in isolated agent containers on a separate worker process. A remote setup command matches the dashboard's committed checkout, builds images, signs in on the worker, and starts a private tunnel. APG freezes each workspace and evaluates it in a separate container. | Workers still need Docker and their own login. Remote operation has not yet been exercised on a second physical machine. |
 | Event evidence | Controlled runs and observed sessions write incremental records through a common durable JSONL event store, including event relationships. Workers upload controlled events and artifacts to the web server. Jobs retain links and checksums across restarts. | Data is held by one local web server; multiple users need ownership checks and managed storage. |
 | Evaluation | New native runs retain a frozen snapshot, task and task-set fingerprints, exact checker bytes, and immutable findings. Rechecks add a finding without changing the original trace. Eligible observed sessions can receive a separately labeled check of frozen files. The task-set evaluator and comparison command accept both external agents. A [v1 Haiku/Sonnet comparison](experiments.md) and a [22-task v2 Claude Code/Codex comparison](benchmark-v2-results.md) are published with evidence. The active [v3 set](tasks.md) replaces four flawed cases and preserves the v2 split. | Older runs lack saved snapshots. Native agent limits still differ, v3 awaits model runs, and a checker cannot prove general correctness. |
 | Monitoring | Project-local Claude Code hooks capture session events and workspace checkpoints from sessions launched outside APG. This path was exercised with a real host Claude Code session. | Collection and viewing are tied to the same computer; there is no secure upload to an account. |
@@ -100,9 +100,11 @@ and uploads events, traces, frozen outputs, patches, and evaluation records.
 Leases, cancellation requests, artifact hashes, and one terminal commit per job
 are implemented. The server now requeues lost claims automatically, preserves
 their received events, fences expired workers, and stops after three attempts.
-Crash and replay cases are covered by local HTTP tests. Next, run an end-to-end
-experiment with the worker on a second machine, exercise worker crashes and
-network loss with real containers, and package the worker for easier setup.
+Crash and replay cases are covered by local HTTP tests. The remote worker
+setup now matches the dashboard's committed checkout, builds selected images,
+signs in on the worker machine, and manages an SSH tunnel with a temporary
+token. Next, run an end-to-end experiment with the worker on a second machine
+and exercise worker crashes and network loss with real containers.
 
 **Done when:** APG can start and inspect a Claude Code native-tool experiment
 from a browser on another computer, without Docker on that viewer's machine.
